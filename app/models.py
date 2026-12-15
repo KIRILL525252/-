@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from app.extensions import db
 
 class Position(db.Model):

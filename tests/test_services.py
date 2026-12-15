@@ -99,3 +99,12 @@ def test_invalid_auto_scheduler_arguments(session):
 def test_auto_scheduler_reports_missing_shift_id(session):
     with pytest.raises(LookupError, match="не найдены"):
         SchedulerService(session).auto_assign([999])
+
+
+def test_cannot_add_absence_over_existing_assigned_shift(session, sample_data):
+    position, employee, _ = sample_data
+    schedules = ScheduleService(session)
+    shift = schedules.create_shift(datetime(2026, 12, 22, 9), datetime(2026, 12, 22, 17), position.id)
+    schedules.assign_employee(employee.id, shift.id)
+    with pytest.raises(ValueError, match="назначенная смена"):
+        AvailabilityService(session).add_absence(employee.id, date(2026, 12, 22), date(2026, 12, 24))
