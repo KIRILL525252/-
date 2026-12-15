@@ -38,6 +38,6 @@
 Тесты добавлены, но до запуска GitHub Actions их результат не подтвержден. После отправки изменений проверьте вкладку Actions в GitHub. Локальный запуск:
 
     pip install -r requirements.txt
-    pytest -q
+    python -m pytest -q
 
 Конкурентные блокировки PostgreSQL требуют отдельного интеграционного теста с двумя независимыми соединениями к PostgreSQL; SQLite in-memory этот механизм не проверяет.

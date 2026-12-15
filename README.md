@@ -32,7 +32,7 @@ Python 3.11+, Flask, Flask-SQLAlchemy, SQLAlchemy, PostgreSQL, pytest.
 11. Запустите три примера алгоритма проверки: python algorithm_examples.py
 
 ## Проверка
-Запуск автоматизированных тестов: pytest -q
+Запуск автоматизированных тестов: python -m pytest -q
 
 Тесты используют SQLite in-memory и не требуют отдельного сервера PostgreSQL. Схемы алгоритмов находятся в docs/ALGORITHMS.md, бизнес-правила и таблица полей - в docs/BUSINESS_RULES.md. Результаты сценариев перечислены в TEST_REPORT.md.
 
