@@ -108,3 +108,100 @@ def test_cannot_add_absence_over_existing_assigned_shift(session, sample_data):
     schedules.assign_employee(employee.id, shift.id)
     with pytest.raises(ValueError, match="назначенная смена"):
         AvailabilityService(session).add_absence(employee.id, date(2026, 12, 22), date(2026, 12, 24))
+
+
+def test_absence_starting_after_midnight_blocks_overnight_shift(session, sample_data):
+    position, employee, _ = sample_data
+    AvailabilityService(session).add_absence(employee.id, date(2026, 12, 22), date(2026, 12, 22))
+    shift = ScheduleService(session).create_shift(
+        datetime(2026, 12, 21, 22), datetime(2026, 12, 22, 6), position.id
+    )
+    allowed, reason = ScheduleService(session).check_assignment(employee.id, shift.id)
+    assert not allowed
+    assert "отсутствия" in reason
+
+
+def test_overnight_shift_is_split_at_week_boundary(session, sample_data):
+    position, employee, _ = sample_data
+    schedules = ScheduleService(session)
+    for day in range(21, 25):
+        existing = schedules.create_shift(
+            datetime(2026, 12, day, 8), datetime(2026, 12, day, 17), position.id
+        )
+        schedules.assign_employee(employee.id, existing.id)
+    overnight = schedules.create_shift(
+        datetime(2026, 12, 20, 22), datetime(2026, 12, 21, 6), position.id
+    )
+    allowed, reason = schedules.check_assignment(employee.id, overnight.id)
+    assert not allowed
+    assert "лимит" in reason
+
+
+def test_mrv_processes_shift_with_fewest_candidates_first(session, sample_data):
+    position, employee1, employee2 = sample_data
+    schedules = ScheduleService(session)
+    for day in (14, 15, 16):
+        for employee in (employee1, employee2):
+            prior = schedules.create_shift(
+                datetime(2026, 12, day, 8), datetime(2026, 12, day, 16), position.id
+            )
+            schedules.assign_employee(employee.id, prior.id)
+    sunday = schedules.create_shift(
+        datetime(2026, 12, 20, 8), datetime(2026, 12, 20, 16), position.id
+    )
+    schedules.assign_employee(employee1.id, sunday.id)
+    friday_busy = schedules.create_shift(
+        datetime(2026, 12, 18, 9), datetime(2026, 12, 18, 17), position.id
+    )
+    schedules.assign_employee(employee2.id, friday_busy.id)
+    thursday = schedules.create_shift(
+        datetime(2026, 12, 17, 9), datetime(2026, 12, 17, 17), position.id
+    )
+    friday = schedules.create_shift(
+        datetime(2026, 12, 18, 16), datetime(2026, 12, 19, 0), position.id
+    )
+    result = SchedulerService(session).auto_assign([thursday.id, friday.id])
+    assignments = dict(result.assigned)
+    assert assignments[friday.id] == employee1.id
+    assert assignments[thursday.id] == employee2.id
+    assert result.unfilled == []
+
+
+def test_editing_assigned_shift_revalidates_and_rolls_back(session, sample_data):
+    position, employee, _ = sample_data
+    schedules = ScheduleService(session)
+    first = schedules.create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id
+    )
+    schedules.assign_employee(employee.id, first.id)
+    second = schedules.create_shift(
+        datetime(2026, 12, 21, 17), datetime(2026, 12, 21, 20), position.id
+    )
+    schedules.assign_employee(employee.id, second.id)
+    with pytest.raises(ValueError, match="пересека"):
+        schedules.update_shift(second.id, start_at=datetime(2026, 12, 21, 16))
+    refreshed = schedules.get_shift(second.id)
+    assert refreshed.start_at == datetime(2026, 12, 21, 17)
+    assert refreshed.employee_id == employee.id
+
+
+def test_update_shift_can_change_assignee_after_validation(session, sample_data):
+    position, employee, second = sample_data
+    schedules = ScheduleService(session)
+    shift = schedules.create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id
+    )
+    schedules.update_shift(shift.id, employee_id=employee.id)
+    updated = schedules.update_shift(shift.id, employee_id=second.id)
+    assert updated.employee_id == second.id
+    assert updated.status == "assigned"
+
+
+def test_database_rejects_unknown_shift_status(session, sample_data):
+    position, _, _ = sample_data
+    shift = Shift(datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id)
+    shift.status = "unexpected"
+    session.add(shift)
+    with pytest.raises(Exception):
+        session.commit()
+    session.rollback()
