@@ -27,8 +27,9 @@ Python 3.11+, Flask, Flask-SQLAlchemy, SQLAlchemy, PostgreSQL, pytest.
 6. Для локального запуска без PostgreSQL приложение использует SQLite. SQLite предназначен для разработки и тестов; блокировки SELECT FOR UPDATE работают в PostgreSQL.
 7. Для существующей PostgreSQL-базы перед запуском примените миграцию migrations/001_schedule_integrity.sql (предварительно сделайте резервную копию).
 8. Запустите веб-приложение: flask --app app run --debug
-9. Запустите демонстрационные сценарии: python demo.py
-10. Запустите три примера алгоритма проверки: python algorithm_examples.py
+9. Альтернативный запуск: python run.py
+10. Запустите демонстрационные сценарии: python demo.py
+11. Запустите три примера алгоритма проверки: python algorithm_examples.py
 
 ## Проверка
 Запуск автоматизированных тестов: pytest -q
@@ -44,12 +45,12 @@ Python 3.11+, Flask, Flask-SQLAlchemy, SQLAlchemy, PostgreSQL, pytest.
 - редактирование назначенной смены повторно запускает все проверки; при ошибке изменения откатываются.
 
 ## Структура
-- app/models.py - модели данных и ограничения БД;
+- app/ - пакет приложения, модели и сервисы;
+- run.py - точка входа для запуска через Python;
 - app/services/employees.py - сотрудники и должности;
 - app/services/schedules.py - смены, назначение, редактирование и проверки;
 - app/services/availability.py - отпуска и выходные;
 - app/services/scheduler.py - автоматическое распределение MRV;
-- app.py - точка входа;
 - demo.py - два демонстрационных сценария;
 - algorithm_examples.py - три примера алгоритма проверки;
 - docs/ALGORITHMS.md - схемы двух алгоритмов;
