@@ -25,11 +25,12 @@ Python 3.11+, Flask, Flask-SQLAlchemy, SQLAlchemy, PostgreSQL, pytest.
 6. Для локального запуска без PostgreSQL приложение использует SQLite.
 7. Запустите веб-приложение: flask --app app run --debug
 8. Запустите демонстрационные сценарии: python demo.py
+9. Запустите три примера алгоритма проверки: python algorithm_examples.py
 
 ## Проверка
 Запуск автоматизированных тестов: pytest -q
 
-Отчет с 12 тестовыми сценариями находится в TEST_REPORT.md. Тесты используют SQLite in-memory и не требуют отдельного сервера PostgreSQL.
+Отчет с 13 тестовыми сценариями находится в TEST_REPORT.md. Тесты используют SQLite in-memory и не требуют отдельного сервера PostgreSQL.
 
 ## Основные правила
 - сотрудник должен иметь должность, требуемую для смены;
@@ -46,5 +47,6 @@ Python 3.11+, Flask, Flask-SQLAlchemy, SQLAlchemy, PostgreSQL, pytest.
 - app/services/scheduler.py - автоматическое распределение;
 - app.py - точка входа;
 - demo.py - два демонстрационных сценария;
+- algorithm_examples.py - три примера работы алгоритма проверки;
 - tests/ - автоматизированные тесты;
 - TEST_REPORT.md - описание тестирования.
