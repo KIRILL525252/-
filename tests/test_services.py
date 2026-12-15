@@ -95,3 +95,7 @@ def test_invalid_auto_scheduler_arguments(session):
         SchedulerService(session).auto_assign(weekly_limit=0)
     with pytest.raises(ValueError):
         SchedulerService(session).auto_assign(shift_ids="not-a-list")
+
+def test_auto_scheduler_reports_missing_shift_id(session):
+    with pytest.raises(LookupError, match="не найдены"):
+        SchedulerService(session).auto_assign([999])

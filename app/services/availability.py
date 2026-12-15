@@ -1,11 +1,13 @@
 from datetime import date
+from sqlalchemy.exc import IntegrityError
 from app.models import Absence, DayOff, Employee
 
 class AvailabilityService:
     def __init__(self, session):
         self.session = session
 
-    def add_absence(self, employee_id: int, start_date: date, end_date: date, absence_type: str = "vacation") -> Absence:
+    def add_absence(self, employee_id: int, start_date: date, end_date: date,
+                    absence_type: str = "vacation") -> Absence:
         if self.session.get(Employee, employee_id) is None:
             raise LookupError("Сотрудник не найден.")
         absence = Absence(employee_id, start_date, end_date, absence_type)
@@ -25,7 +27,11 @@ class AvailabilityService:
             raise LookupError("Сотрудник не найден.")
         day_off = DayOff(employee_id, day_date, note)
         self.session.add(day_off)
-        self.session.commit()
+        try:
+            self.session.commit()
+        except IntegrityError as exc:
+            self.session.rollback()
+            raise ValueError("Для сотрудника этот выходной уже зарегистрирован.") from exc
         return day_off
 
     def remove_day_off(self, day_off_id: int) -> None:

@@ -28,13 +28,16 @@ class SchedulerService:
         start, end = self._week_bounds(on_date)
         shifts = self.session.query(Shift).filter(
             Shift.employee_id == employee_id,
-            Shift.start_at >= start,
-            Shift.start_at < end
+            Shift.start_at < end,
+            Shift.end_at > start
         ).all()
-        return sum(shift.duration_hours for shift in shifts)
+        return sum(
+            (min(shift.end_at, end) - max(shift.start_at, start)).total_seconds() / 3600
+            for shift in shifts
+        )
 
     def eligible_employees(self, shift: Shift, weekly_limit: float = 40.0) -> list[Employee]:
-        if weekly_limit <= 0:
+        if not isinstance(weekly_limit, (int, float)) or weekly_limit <= 0:
             raise ValueError("Недельный лимит должен быть положительным числом.")
         candidates = self.session.query(Employee).filter(
             Employee.is_active.is_(True),
@@ -50,10 +53,18 @@ class SchedulerService:
             raise ValueError("Список ID смен должен быть коллекцией.")
         if shift_ids is not None and any(not isinstance(item, int) or item <= 0 for item in shift_ids):
             raise ValueError("Каждый ID смены должен быть положительным целым числом.")
-        query = self.session.query(Shift).filter(Shift.employee_id.is_(None))
         if shift_ids is not None:
             if not shift_ids:
                 return DistributionResult()
+            requested = self.session.query(Shift).filter(Shift.id.in_(shift_ids)).all()
+            found_ids = {shift.id for shift in requested}
+            missing_ids = set(shift_ids) - found_ids
+            if missing_ids:
+                raise LookupError(f"Смены не найдены: {sorted(missing_ids)}.")
+            if any(shift.employee_id is not None for shift in requested):
+                raise ValueError("В списке есть смена, которая уже назначена.")
+        query = self.session.query(Shift).filter(Shift.employee_id.is_(None))
+        if shift_ids is not None:
             query = query.filter(Shift.id.in_(shift_ids))
         shifts = query.order_by(Shift.start_at, Shift.id).all()
         result = DistributionResult()
