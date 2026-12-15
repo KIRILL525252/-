@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from app.models import Employee, Position, Shift, Absence, DayOff
 
 class ScheduleService:
@@ -30,7 +30,14 @@ class ScheduleService:
             statement = statement.filter(Shift.employee_id.is_not(None))
         return statement.order_by(Shift.start_at).all()
 
+    @staticmethod
+    def _week_bounds(value):
+        monday = value - timedelta(days=value.weekday())
+        return datetime.combine(monday, time.min), datetime.combine(monday + timedelta(days=7), time.min)
+
     def check_assignment(self, employee_id: int, shift_id: int, weekly_limit: float = 40.0) -> tuple[bool, str]:
+        if not isinstance(weekly_limit, (int, float)) or weekly_limit <= 0:
+            return False, "Недельный лимит должен быть положительным числом."
         employee = self.session.get(Employee, employee_id)
         shift = self.session.get(Shift, shift_id)
         if employee is None:
@@ -49,9 +56,11 @@ class ScheduleService:
         ).first()
         if overlaps:
             return False, "У сотрудника уже есть пересекающаяся смена."
+
+        last_included_date = (shift.end_at - timedelta(microseconds=1)).date()
         absence = self.session.query(Absence).filter(
             Absence.employee_id == employee_id,
-            Absence.start_date <= shift.end_at.date(),
+            Absence.start_date <= last_included_date,
             Absence.end_date >= shift.start_at.date()
         ).first()
         if absence:
@@ -59,22 +68,29 @@ class ScheduleService:
         day_off = self.session.query(DayOff).filter(
             DayOff.employee_id == employee_id,
             DayOff.day_date >= shift.start_at.date(),
-            DayOff.day_date <= shift.end_at.date()
+            DayOff.day_date <= last_included_date
         ).first()
         if day_off:
             return False, "У сотрудника выходной в этот день."
-        week_start = shift.start_at.date()
-        week_start = week_start.fromordinal(week_start.toordinal() - week_start.weekday())
-        week_end = week_start.fromordinal(week_start.toordinal() + 7)
-        existing = self.session.query(Shift).filter(
-            Shift.employee_id == employee_id,
-            Shift.id != shift_id,
-            Shift.start_at >= datetime.combine(week_start, datetime.min.time()),
-            Shift.start_at < datetime.combine(week_end, datetime.min.time())
-        ).all()
-        total = sum(item.duration_hours for item in existing) + shift.duration_hours
-        if total > weekly_limit:
-            return False, f"Превышен недельный лимит {weekly_limit:g} часов."
+
+        cursor = shift.start_at
+        while cursor < shift.end_at:
+            week_start, week_end = self._week_bounds(cursor.date())
+            segment_end = min(shift.end_at, week_end)
+            existing = self.session.query(Shift).filter(
+                Shift.employee_id == employee_id,
+                Shift.id != shift_id,
+                Shift.start_at < week_end,
+                Shift.end_at > week_start
+            ).all()
+            existing_hours = sum(
+                (min(item.end_at, week_end) - max(item.start_at, week_start)).total_seconds() / 3600
+                for item in existing
+            )
+            new_hours = (segment_end - cursor).total_seconds() / 3600
+            if existing_hours + new_hours > weekly_limit:
+                return False, f"Превышен недельный лимит {weekly_limit:g} часов."
+            cursor = segment_end
         return True, "Назначение допустимо."
 
     def assign_employee(self, employee_id: int, shift_id: int, weekly_limit: float = 40.0) -> Shift:
