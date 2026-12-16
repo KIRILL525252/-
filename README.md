@@ -50,7 +50,7 @@ GitHub Actions автоматически поднимает PostgreSQL 16 и в
 - docs/BUSINESS_RULES.md - бизнес-правила и спецификация полей;
 - docs/ER_DIAGRAM.md - ER-диаграмма сущностей и связей;
 - TEST_REPORT.md - сценарии и результаты тестирования;
-- migrations/ - SQL-миграции для существующей PostgreSQL-базы.
+- migrations/ - SQL-миграции для существующей PostgreSQL-базы. Применяйте по порядку: 001_schedule_integrity.sql, затем 002_work_limit_indexes.sql; перед применением сделайте резервную копию и проверьте отсутствие дублирующихся записей WorkLimit.
 
 ## Структура
 - app/ - пакет приложения, модели и сервисы;

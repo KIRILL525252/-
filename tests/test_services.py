@@ -273,7 +273,6 @@ def test_postgres_concurrent_assignment_rechecks_locked_shift(app, sample_data):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     from sqlalchemy.orm import sessionmaker
-    from sqlalchemy.engine import make_url
     from app.extensions import db
 
     if db.engine.dialect.name != "postgresql":

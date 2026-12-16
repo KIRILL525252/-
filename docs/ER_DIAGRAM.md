@@ -9,7 +9,7 @@ erDiagram
     EMPLOYEE o|--o{ SHIFT : "назначен на"
     EMPLOYEE ||--o{ ABSENCE : "периоды отсутствия"
     EMPLOYEE ||--o{ DAY_OFF : "выходные"
-    EMPLOYEE o|--o{ WORK_LIMIT : "индивидуальный лимит"
+    EMPLOYEE ||--o| WORK_LIMIT : "индивидуальный лимит"
 
     POSITION {
         int id PK

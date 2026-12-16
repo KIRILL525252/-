@@ -34,8 +34,8 @@ class SchedulerService:
             yield week_start, cursor, segment_end
             cursor = segment_end
 
-    def weekly_load(self, employee_id: int, on_date: date) -> float:
-        return self.schedule_service.weekly_load(employee_id, on_date)
+    def weekly_load(self, employee_id: int, on_date: date, exclude_shift_id: int | None = None) -> float:
+        return self.schedule_service.weekly_load(employee_id, on_date, exclude_shift_id=exclude_shift_id)
 
     def projected_load_score(self, employee_id: int, shift: Shift) -> tuple[float, float, int]:
         resulting_loads = []
