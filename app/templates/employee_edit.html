@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Изменение сотрудника - Планировщик{% endblock %}
+{% block content %}
+<h1>Изменение сотрудника</h1>
+<section class="panel"><form method="post">
+<label>ФИО</label><input name="full_name" maxlength="150" value="{{ employee.full_name }}" required>
+<label>Должность</label><select name="position_id" required>{% for p in positions %}<option value="{{ p.id }}" {% if employee.position_id == p.id %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select>
+<label>Email (пустое поле очистит email)</label><input type="email" name="email" maxlength="254" value="{{ employee.email or '' }}">
+<p class="actions"><button type="submit">Сохранить</button><a class="button secondary" href="{{ url_for('main.employees') }}">Отмена</a></p>
+</form></section>
+{% endblock %}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Планировщик рабочего графика{% endblock %}</title>
+  <style>
+    :root{font-family:Arial,sans-serif;color:#222;background:#f7f7f7}
+    body{margin:0}header{background:#fff;border-bottom:1px solid #ddd}
+    .wrap{max-width:1120px;margin:0 auto;padding:18px 22px}
+    nav{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+    a{color:#222}nav a{font-weight:600;text-decoration:none}
+    main{max-width:1120px;margin:24px auto;padding:0 22px}
+    .panel{background:#fff;border:1px solid #ddd;border-radius:8px;padding:18px;margin:16px 0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+    label{display:block;font-weight:600;margin:10px 0 5px}
+    input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #bbb;border-radius:5px;background:white}
+    button,.button{display:inline-block;border:1px solid #333;border-radius:5px;background:#222;color:white;padding:9px 13px;text-decoration:none;cursor:pointer}
+    button.secondary,.button.secondary{background:#fff;color:#222}
+    button.danger{background:#fff;color:#9b1c1c;border-color:#9b1c1c}
+    table{width:100%;border-collapse:collapse;background:#fff}
+    th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}
+    th{background:#eee}.muted{color:#666}.actions{display:flex;gap:8px;flex-wrap:wrap}
+    .flash{padding:10px 13px;border:1px solid #bbb;border-radius:5px;background:#fff;margin:8px 0}
+    .flash.success{border-left:4px solid #27743b}.flash.error,.flash.warning{border-left:4px solid #9b1c1c}
+    .inline{display:inline}.toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+    .toolbar>div{min-width:180px;flex:1}
+    @media(max-width:700px){table{font-size:13px}th,td{padding:7px}.wrap,main{padding-left:12px;padding-right:12px}}
+  </style>
+</head>
+<body>
+<header><div class="wrap">
+  <strong>Планировщик рабочего графика</strong>
+  <nav><a href="{{ url_for('main.index') }}">Главная</a><a href="{{ url_for('main.employees') }}">Сотрудники</a><a href="{{ url_for('main.shifts') }}">Рабочие смены</a></nav>
+</div></header>
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body></html>

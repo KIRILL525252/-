@@ -1,24 +1,208 @@
-from flask import Blueprint, render_template_string
+from datetime import datetime
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+
 from app.extensions import db
-from app.models import Employee, Shift
+from app.models import Employee, Position, Shift
+from app.services.employees import EmployeeService
+from app.services.schedules import ScheduleService
+from app.services.scheduler import SchedulerService
 
 main = Blueprint("main", __name__)
 
+
+def _positive_int(value: str, field_name: str) -> int:
+    try:
+        result = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Поле «{field_name}» должно содержать целое число.") from exc
+    if result <= 0:
+        raise ValueError(f"Поле «{field_name}» должно быть положительным числом.")
+    return result
+
+
+def _datetime_field(value: str, field_name: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Укажите корректные дату и время: «{field_name}».") from exc
+
+
 @main.get("/")
 def index():
-    employees = Employee.query.filter_by(is_active=True).order_by(Employee.full_name).all()
-    shifts = Shift.query.order_by(Shift.start_at).all()
-    return render_template_string("""
-    <!doctype html><html lang="ru"><head><meta charset="utf-8"><title>Планировщик рабочего графика</title>
-    <style>body{font-family:Arial,sans-serif;max-width:1000px;margin:40px auto;padding:0 18px;color:#222}
-    table{border-collapse:collapse;width:100%;margin:12px 0 28px}th,td{border:1px solid #ccc;padding:8px;text-align:left}
-    th{background:#f2f2f2}h1{margin-bottom:6px}.muted{color:#666}</style></head><body>
-    <h1>Планировщик рабочего графика</h1><p class="muted">Учебная версия. Управление выполняется руководителем.</p>
-    <h2>Сотрудники</h2><table><tr><th>ФИО</th><th>Должность</th><th>Статус</th></tr>
-    {% for e in employees %}<tr><td>{{e.full_name}}</td><td>{{e.position.title}}</td><td>Активен</td></tr>{% else %}
-    <tr><td colspan="3">Сотрудников пока нет.</td></tr>{% endfor %}</table>
-    <h2>Смены</h2><table><tr><th>Начало</th><th>Окончание</th><th>Должность</th><th>Сотрудник</th><th>Статус</th></tr>
-    {% for s in shifts %}<tr><td>{{s.start_at.strftime('%d.%m.%Y %H:%M')}}</td><td>{{s.end_at.strftime('%d.%m.%Y %H:%M')}}</td>
-    <td>{{s.required_position.title}}</td><td>{{s.employee.full_name if s.employee else 'Не назначен'}}</td><td>{{s.status}}</td></tr>
-    {% else %}<tr><td colspan="5">Смен пока нет.</td></tr>{% endfor %}</table>
-    </body></html>""", employees=employees, shifts=shifts)
+    employees = EmployeeService(db.session).search_employees(active_only=True)
+    shifts = ScheduleService(db.session).list_shifts()
+    return render_template("dashboard.html", employees=employees, shifts=shifts)
+
+
+@main.route("/employees", methods=["GET", "POST"])
+def employees():
+    service = EmployeeService(db.session)
+    if request.method == "POST":
+        try:
+            full_name = request.form.get("full_name", "")
+            position_id = _positive_int(request.form.get("position_id"), "Должность")
+            email = request.form.get("email", "").strip() or None
+            service.add_employee(full_name, position_id, email)
+            flash("Сотрудник добавлен.", "success")
+            return redirect(url_for("main.employees"))
+        except (ValueError, LookupError) as exc:
+            flash(str(exc), "error")
+
+    query = request.args.get("q", "")
+    position_filter = request.args.get("position_id", type=int)
+    active_only = request.args.get("show_archived") != "1"
+    try:
+        employee_list = service.search_employees(query, position_filter, active_only)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        employee_list = []
+    return render_template(
+        "employees.html",
+        employees=employee_list,
+        positions=service.list_positions(),
+        query=query,
+        position_filter=position_filter,
+        show_archived=not active_only,
+    )
+
+
+@main.route("/employees/<int:employee_id>/edit", methods=["GET", "POST"])
+def edit_employee(employee_id):
+    service = EmployeeService(db.session)
+    try:
+        employee = service.get_employee(employee_id)
+        if request.method == "POST":
+            position_id = _positive_int(request.form.get("position_id"), "Должность")
+            service.update_employee(
+                employee_id,
+                full_name=request.form.get("full_name", ""),
+                position_id=position_id,
+                email=request.form.get("email", ""),
+            )
+            flash("Данные сотрудника сохранены.", "success")
+            return redirect(url_for("main.employees"))
+        return render_template("employee_edit.html", employee=employee, positions=service.list_positions())
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("main.employees"))
+
+
+@main.post("/employees/<int:employee_id>/archive")
+def archive_employee(employee_id):
+    try:
+        EmployeeService(db.session).deactivate_employee(employee_id)
+        flash("Сотрудник перемещен в архив.", "success")
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("main.employees", show_archived=1))
+
+
+@main.post("/positions")
+def add_position():
+    try:
+        EmployeeService(db.session).add_position(
+            request.form.get("title", ""),
+            request.form.get("description", ""),
+        )
+        flash("Должность добавлена.", "success")
+    except ValueError as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("main.employees"))
+
+
+@main.route("/shifts", methods=["GET", "POST"])
+def shifts():
+    schedule_service = ScheduleService(db.session)
+    employee_service = EmployeeService(db.session)
+    if request.method == "POST":
+        try:
+            start_at = _datetime_field(request.form.get("start_at"), "Начало смены")
+            end_at = _datetime_field(request.form.get("end_at"), "Окончание смены")
+            position_id = _positive_int(request.form.get("required_position_id"), "Должность")
+            schedule_service.create_shift(start_at, end_at, position_id)
+            flash("Смена создана и сохранена в базе данных.", "success")
+            return redirect(url_for("main.shifts"))
+        except (ValueError, LookupError) as exc:
+            flash(str(exc), "error")
+
+    status_filter = request.args.get("status", "")
+    position_filter = request.args.get("position_id", type=int)
+    try:
+        shift_list = schedule_service.list_shifts(
+            status=status_filter or None,
+            position_id=position_filter,
+        )
+    except ValueError as exc:
+        flash(str(exc), "error")
+        shift_list = schedule_service.list_shifts()
+    return render_template(
+        "shifts.html",
+        shifts=shift_list,
+        positions=employee_service.list_positions(),
+        status_filter=status_filter,
+        position_filter=position_filter,
+    )
+
+
+@main.route("/shifts/<int:shift_id>/edit", methods=["GET", "POST"])
+def edit_shift(shift_id):
+    schedule_service = ScheduleService(db.session)
+    employee_service = EmployeeService(db.session)
+    try:
+        shift = schedule_service.get_shift(shift_id)
+        if request.method == "POST":
+            start_at = _datetime_field(request.form.get("start_at"), "Начало смены")
+            end_at = _datetime_field(request.form.get("end_at"), "Окончание смены")
+            position_id = _positive_int(request.form.get("required_position_id"), "Должность")
+            employee_value = request.form.get("employee_id", "")
+            employee_id = _positive_int(employee_value, "Сотрудник") if employee_value else None
+            schedule_service.update_shift(
+                shift_id,
+                start_at=start_at,
+                end_at=end_at,
+                required_position_id=position_id,
+                employee_id=employee_id,
+            )
+            flash("Смена обновлена. Бизнес-ограничения проверены повторно.", "success")
+            return redirect(url_for("main.shifts"))
+        return render_template(
+            "shift_edit.html",
+            shift=shift,
+            positions=employee_service.list_positions(),
+            employees=employee_service.search_employees(active_only=False),
+        )
+    except (ValueError, LookupError, RuntimeError) as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("main.shifts"))
+
+
+@main.post("/shifts/<int:shift_id>/delete")
+def delete_shift(shift_id):
+    try:
+        ScheduleService(db.session).delete_shift(shift_id)
+        flash("Смена удалена.", "success")
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("main.shifts"))
+
+
+@main.post("/shifts/<int:shift_id>/unassign")
+def unassign_shift(shift_id):
+    try:
+        ScheduleService(db.session).unassign_employee(shift_id)
+        flash("Назначение снято.", "success")
+    except (ValueError, LookupError, RuntimeError) as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("main.shifts"))
+
+
+@main.post("/schedule/auto-assign")
+def auto_assign():
+    try:
+        result = SchedulerService(db.session).auto_assign()
+        flash(f"Автоматически назначено смен: {len(result.assigned)}.", "success")
+        for shift_id, reason in result.unfilled:
+            flash(f"Смена #{shift_id} не назначена: {reason}", "warning")
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("main.shifts"))

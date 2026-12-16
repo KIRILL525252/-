@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Рабочие смены - Планировщик{% endblock %}
+{% block content %}
+<h1>Рабочие смены</h1>
+<section class="panel">
+<h2>Создать смену</h2>
+<form method="post" class="grid">
+<div><label>Начало</label><input type="datetime-local" name="start_at" required></div>
+<div><label>Окончание</label><input type="datetime-local" name="end_at" required></div>
+<div><label>Требуемая должность</label><select name="required_position_id" required><option value="">Выберите должность</option>{% for p in positions %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}</select></div>
+<div style="align-self:end"><button type="submit">Создать смену</button></div>
+</form>
+</section>
+<section class="panel">
+<div class="toolbar"><div><h2>График смен</h2></div><div>
+<form method="post" action="{{ url_for('main.auto_assign') }}"><button type="submit">Автоматически распределить открытые смены</button></form>
+</div></div>
+<form method="get" class="toolbar">
+<div><label>Статус</label><select name="status"><option value="">Все</option><option value="open" {% if status_filter == 'open' %}selected{% endif %}>Открытые</option><option value="assigned" {% if status_filter == 'assigned' %}selected{% endif %}>Назначенные</option></select></div>
+<div><label>Должность</label><select name="position_id"><option value="">Все должности</option>{% for p in positions %}<option value="{{ p.id }}" {% if position_filter == p.id %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></div>
+<div><button type="submit">Фильтровать</button></div>
+</form>
+<table><thead><tr><th>Начало</th><th>Окончание</th><th>Должность</th><th>Сотрудник</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+{% for shift in shifts %}<tr>
+<td>{{ shift.start_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.end_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.required_position.title }}</td>
+<td>{{ shift.employee.full_name if shift.employee else 'Не назначен' }}</td><td>{{ 'Назначена' if shift.employee_id else 'Открыта' }}</td>
+<td><div class="actions"><a class="button secondary" href="{{ url_for('main.edit_shift', shift_id=shift.id) }}">Изменить</a>
+{% if shift.employee_id %}<form class="inline" method="post" action="{{ url_for('main.unassign_shift', shift_id=shift.id) }}"><button class="secondary" type="submit">Снять назначение</button></form>
+{% else %}<form class="inline" method="post" action="{{ url_for('main.delete_shift', shift_id=shift.id) }}"><button class="danger" type="submit">Удалить</button></form>{% endif %}
+</div></td></tr>
+{% else %}<tr><td colspan="6" class="muted">Смены не найдены. Создайте смену или измените фильтр.</td></tr>{% endfor %}
+</tbody></table>
+</section>
+{% endblock %}

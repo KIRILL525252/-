@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Главная - Планировщик{% endblock %}
+{% block content %}
+<h1>Планировщик рабочего графика</h1>
+<p class="muted">Управление сотрудниками и сменами. Все изменения сохраняются в подключенной базе данных.</p>
+<div class="grid">
+  <section class="panel"><h2>{{ employees|length }}</h2><p>Активных сотрудников</p><a class="button" href="{{ url_for('main.employees') }}">Управление сотрудниками</a></section>
+  <section class="panel"><h2>{{ shifts|length }}</h2><p>Всего смен в графике</p><a class="button" href="{{ url_for('main.shifts') }}">Управление сменами</a></section>
+</div>
+<section class="panel">
+  <h2>Ближайшие смены</h2>
+  <table><thead><tr><th>Дата и время</th><th>Должность</th><th>Сотрудник</th><th>Статус</th></tr></thead><tbody>
+  {% for shift in shifts[:8] %}<tr><td>{{ shift.start_at.strftime('%d.%m.%Y %H:%M') }} - {{ shift.end_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.required_position.title }}</td><td>{{ shift.employee.full_name if shift.employee else 'Не назначен' }}</td><td>{{ 'Назначена' if shift.employee_id else 'Открыта' }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Смен пока нет. Создайте первую смену на странице «Рабочие смены».</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

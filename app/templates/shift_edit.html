@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Изменение смены - Планировщик{% endblock %}
+{% block content %}
+<h1>Изменение смены #{{ shift.id }}</h1>
+<section class="panel"><form method="post">
+<label>Начало</label><input type="datetime-local" name="start_at" value="{{ shift.start_at.strftime('%Y-%m-%dT%H:%M') }}" required>
+<label>Окончание</label><input type="datetime-local" name="end_at" value="{{ shift.end_at.strftime('%Y-%m-%dT%H:%M') }}" required>
+<label>Требуемая должность</label><select name="required_position_id" required>{% for p in positions %}<option value="{{ p.id }}" {% if shift.required_position_id == p.id %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select>
+<label>Назначенный сотрудник</label><select name="employee_id"><option value="">Не назначена</option>{% for e in employees %}<option value="{{ e.id }}" {% if shift.employee_id == e.id %}selected{% endif %}>{{ e.full_name }}{% if not e.is_active %} (архив) {% endif %}</option>{% endfor %}</select>
+<p class="muted">При сохранении заново проверяются должность, пересечения, отсутствие, выходные и недельный лимит.</p>
+<p class="actions"><button type="submit">Сохранить смену</button><a class="button secondary" href="{{ url_for('main.shifts') }}">Отмена</a></p>
+</form></section>
+{% endblock %}
