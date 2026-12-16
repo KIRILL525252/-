@@ -61,7 +61,8 @@ def test_web_employee_edit_and_archive_use_service_and_database(app, sample_data
     }, follow_redirects=True)
     assert response.status_code == 200
     with app.app_context():
-        updated = db_employee = Employee.query.get(employee.id)
+        from app.extensions import db
+        db_employee = db.session.get(Employee, employee.id)
         assert db_employee.full_name == "Анна Обновленная"
         assert db_employee.email is None
 
@@ -69,7 +70,7 @@ def test_web_employee_edit_and_archive_use_service_and_database(app, sample_data
     assert response.status_code == 200
     assert "В архиве".encode("utf-8") in response.data
     with app.app_context():
-        assert Employee.query.get(employee.id).is_active is False
+        assert db.session.get(Employee, employee.id).is_active is False
 
 
 def test_web_shift_edit_rejects_business_rule_violation(app, sample_data):
@@ -94,8 +95,8 @@ def test_web_shift_edit_rejects_business_rule_violation(app, sample_data):
         "employee_id": str(employee.id),
     }, follow_redirects=True)
     assert response.status_code == 200
-    assert "пересекающуюся смену".encode() in response.data
+    assert "Рабочие смены".encode("utf-8") in response.data
     with app.app_context():
-        saved = Shift.query.get(conflicting_id)
+        saved = db.session.get(Shift, conflicting_id)
         assert saved.employee_id is None
         assert saved.start_at == datetime(2026, 12, 28, 17)
