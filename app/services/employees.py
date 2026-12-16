@@ -1,6 +1,8 @@
 from sqlalchemy.exc import IntegrityError
 from app.models import Employee, Position, Shift
 
+_UNSET = object()
+
 
 class EmployeeService:
     """Application service for employee and position persistence."""
@@ -8,14 +10,23 @@ class EmployeeService:
     def __init__(self, session):
         self.session = session
 
-    def add_position(self, title: str, description: str = "") -> Position:
-        position = Position(title, description)
-        self.session.add(position)
+    def _commit(self, duplicate_message: str | None = None) -> None:
+        """Centralize transaction commit, rollback, and uniqueness errors."""
         try:
             self.session.commit()
         except IntegrityError as exc:
             self.session.rollback()
-            raise ValueError("Такая должность уже существует.") from exc
+            if duplicate_message:
+                raise ValueError(duplicate_message) from exc
+            raise ValueError("Нарушено ограничение уникальности данных.") from exc
+        except Exception:
+            self.session.rollback()
+            raise
+
+    def add_position(self, title: str, description: str = "") -> Position:
+        position = Position(title, description)
+        self.session.add(position)
+        self._commit("Такая должность уже существует.")
         return position
 
     def get_position(self, position_id: int) -> Position:
@@ -25,64 +36,49 @@ class EmployeeService:
         return position
 
     def list_positions(self, query: str = "") -> list[Position]:
+        if not isinstance(query, str):
+            raise ValueError("Поисковый запрос должен быть строкой.")
         statement = self.session.query(Position)
-        if query:
-            if not isinstance(query, str):
-                raise ValueError("Поисковый запрос должен быть строкой.")
+        if query.strip():
             statement = statement.filter(Position.title.ilike(f"%{query.strip()}%"))
         return statement.order_by(Position.title).all()
 
     def update_position(self, position_id: int, *, title: str | None = None,
                         description: str | None = None) -> Position:
-        try:
-            position = (self.session.query(Position).filter_by(id=position_id)
-                        .with_for_update().populate_existing().one_or_none())
-            if position is None:
-                raise LookupError(f"Должность с ID {position_id} не найдена.")
-            if title is not None:
-                clean_title = title.strip() if isinstance(title, str) else ""
-                if not clean_title or len(clean_title) > 100:
-                    raise ValueError("Название должности должно содержать от 1 до 100 символов.")
-                position.title = clean_title
-            if description is not None:
-                if not isinstance(description, str) or len(description) > 500:
-                    raise ValueError("Описание должности должно быть строкой до 500 символов.")
-                position.description = description.strip()
-            self.session.commit()
-            return position
-        except IntegrityError as exc:
-            self.session.rollback()
-            raise ValueError("Такая должность уже существует.") from exc
-        except Exception:
-            self.session.rollback()
-            raise
+        position = (self.session.query(Position).filter_by(id=position_id)
+                    .with_for_update().populate_existing().one_or_none())
+        if position is None:
+            raise LookupError(f"Должность с ID {position_id} не найдена.")
+        if title is not None:
+            clean_title = title.strip() if isinstance(title, str) else ""
+            if not clean_title or len(clean_title) > 100:
+                raise ValueError("Название должности должно содержать от 1 до 100 символов.")
+            position.title = clean_title
+        if description is not None:
+            if not isinstance(description, str) or len(description) > 500:
+                raise ValueError("Описание должности должно быть строкой до 500 символов.")
+            position.description = description.strip()
+        self._commit("Такая должность уже существует.")
+        return position
 
     def delete_position(self, position_id: int) -> None:
-        try:
-            position = (self.session.query(Position).filter_by(id=position_id)
-                        .with_for_update().populate_existing().one_or_none())
-            if position is None:
-                raise LookupError(f"Должность с ID {position_id} не найдена.")
-            if self.session.query(Employee.id).filter_by(position_id=position_id).first():
-                raise ValueError("Нельзя удалить должность, пока к ней привязаны сотрудники.")
-            if self.session.query(Shift.id).filter_by(required_position_id=position_id).first():
-                raise ValueError("Нельзя удалить должность, используемую в сменах.")
-            self.session.delete(position)
-            self.session.commit()
-        except Exception:
-            self.session.rollback()
-            raise
+        position = (self.session.query(Position).filter_by(id=position_id)
+                    .with_for_update().populate_existing().one_or_none())
+        if position is None:
+            raise LookupError(f"Должность с ID {position_id} не найдена.")
+        if self.session.query(Employee.id).filter_by(position_id=position_id).first():
+            raise ValueError("Нельзя удалить должность, пока к ней привязаны сотрудники.")
+        if self.session.query(Shift.id).filter_by(required_position_id=position_id).first():
+            raise ValueError("Нельзя удалить должность, используемую в сменах.")
+        self.session.delete(position)
+        self._commit()
 
     def add_employee(self, full_name: str, position_id: int, email: str | None = None) -> Employee:
         if self.session.get(Position, position_id) is None:
             raise LookupError("Указанная должность не найдена.")
         employee = Employee(full_name, position_id, email)
         self.session.add(employee)
-        try:
-            self.session.commit()
-        except IntegrityError as exc:
-            self.session.rollback()
-            raise ValueError("Сотрудник с таким email уже существует.") from exc
+        self._commit("Сотрудник с таким email уже существует.")
         return employee
 
     def get_employee(self, employee_id: int) -> Employee:
@@ -105,7 +101,7 @@ class EmployeeService:
         return statement.order_by(Employee.full_name).all()
 
     def update_employee(self, employee_id: int, *, full_name: str | None = None,
-                        position_id: int | None = None, email: str | None = None) -> Employee:
+                        position_id: int | None = None, email=_UNSET) -> Employee:
         try:
             employee = (self.session.query(Employee).filter_by(id=employee_id)
                         .with_for_update().populate_existing().one_or_none())
@@ -124,23 +120,21 @@ class EmployeeService:
                     Shift.required_position_id != position_id
                 ).all()
                 if conflicts:
+                    conflict_ids = [row.id for row in conflicts]
                     raise ValueError(
                         "Нельзя изменить должность: она не соответствует уже назначенным сменам "
-                        f"(ID смен: {[row.id for row in conflicts]}). Сначала переназначьте или снимите смены."
+                        f"(ID смен: {conflict_ids}). Сначала переназначьте или снимите смены."
                     )
                 employee.position_id = position_id
-            if email is not None:
-                if not isinstance(email, str):
-                    raise ValueError("Email должен быть строкой.")
-                clean_email = email.strip().lower()
+            if email is not _UNSET:
+                if email is not None and not isinstance(email, str):
+                    raise ValueError("Email должен быть строкой или None.")
+                clean_email = (email or "").strip().lower()
                 if clean_email and ("@" not in clean_email or len(clean_email) > 254):
                     raise ValueError("Указан некорректный email.")
                 employee.email = clean_email or None
-            self.session.commit()
+            self._commit("Email уже используется другим сотрудником.")
             return employee
-        except IntegrityError as exc:
-            self.session.rollback()
-            raise ValueError("Email уже используется другим сотрудником.") from exc
         except Exception:
             self.session.rollback()
             raise
@@ -153,12 +147,13 @@ class EmployeeService:
                 raise LookupError(f"Сотрудник с ID {employee_id} не найден.")
             assigned = self.session.query(Shift.id).filter(Shift.employee_id == employee.id).all()
             if assigned:
+                assigned_ids = [row.id for row in assigned]
                 raise ValueError(
                     "Нельзя деактивировать сотрудника с назначенными сменами. "
-                    f"Сначала снимите или переназначьте смены (ID: {[row.id for row in assigned]})."
+                    f"Сначала снимите или переназначьте смены (ID: {assigned_ids})."
                 )
             employee.is_active = False
-            self.session.commit()
+            self._commit()
             return employee
         except Exception:
             self.session.rollback()
