@@ -8,7 +8,7 @@ def test_browser_flow_creates_employee_shift_and_auto_assigns(app, sample_data):
 
     response = client.get("/")
     assert response.status_code == 200
-    assert b"Планировщик рабочего графика" in response.data
+    assert "Планировщик рабочего графика".encode("utf-8") in response.data
     assert b'href="/employees"' in response.data
     assert b'href="/shifts"' in response.data
 
@@ -18,7 +18,7 @@ def test_browser_flow_creates_employee_shift_and_auto_assigns(app, sample_data):
         "email": "maria.ui@example.com",
     }, follow_redirects=True)
     assert response.status_code == 200
-    assert b"Мария Тестовая" in response.data
+    assert "Мария Тестовая".encode("utf-8") in response.data
 
     response = client.post("/shifts", data={
         "start_at": "2026-12-28T09:00",
@@ -26,11 +26,11 @@ def test_browser_flow_creates_employee_shift_and_auto_assigns(app, sample_data):
         "required_position_id": str(position.id),
     }, follow_redirects=True)
     assert response.status_code == 200
-    assert b"Смена создана" in response.data
+    assert "Смена создана".encode("utf-8") in response.data
 
     response = client.post("/schedule/auto-assign", follow_redirects=True)
     assert response.status_code == 200
-    assert b"Автоматически назначено смен" in response.data
+    assert "Автоматически назначено смен".encode("utf-8") in response.data
     with app.app_context():
         saved = Shift.query.filter_by(start_at=datetime(2026, 12, 28, 9)).one()
         assert saved.employee_id is not None
@@ -67,7 +67,7 @@ def test_web_employee_edit_and_archive_use_service_and_database(app, sample_data
 
     response = client.post(f"/employees/{employee.id}/archive", follow_redirects=True)
     assert response.status_code == 200
-    assert b"В архиве" in response.data
+    assert "В архиве".encode("utf-8") in response.data
     with app.app_context():
         assert Employee.query.get(employee.id).is_active is False
 
