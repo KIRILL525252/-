@@ -60,7 +60,8 @@ class ScheduleService:
         return shift
 
     def list_shifts(self, start_at: datetime | None = None, end_at: datetime | None = None,
-                    assigned_only: bool = False) -> list[Shift]:
+                    assigned_only: bool = False, *, status: str | None = None,
+                    position_id: int | None = None, employee_id: int | None = None) -> list[Shift]:
         statement = self.session.query(Shift)
         if start_at is not None:
             statement = statement.filter(Shift.start_at >= start_at)
@@ -68,7 +69,29 @@ class ScheduleService:
             statement = statement.filter(Shift.start_at < end_at)
         if assigned_only:
             statement = statement.filter(Shift.employee_id.is_not(None))
-        return statement.order_by(Shift.start_at).all()
+        if status is not None:
+            if status not in {"open", "assigned"}:
+                raise ValueError("Статус смены должен быть open или assigned.")
+            statement = statement.filter(Shift.status == status)
+        if position_id is not None:
+            statement = statement.filter(Shift.required_position_id == position_id)
+        if employee_id is not None:
+            statement = statement.filter(Shift.employee_id == employee_id)
+        return statement.order_by(Shift.start_at, Shift.id).all()
+
+    def delete_shift(self, shift_id: int) -> None:
+        try:
+            shift = (self.session.query(Shift).filter_by(id=shift_id)
+                     .with_for_update().populate_existing().one_or_none())
+            if shift is None:
+                raise LookupError(f"Смена с ID {shift_id} не найдена.")
+            if shift.employee_id is not None:
+                raise ValueError("Нельзя удалить назначенную смену. Сначала снимите назначение.")
+            self.session.delete(shift)
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise
 
     @staticmethod
     def _week_bounds(value):
