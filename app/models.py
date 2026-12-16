@@ -1,5 +1,5 @@
 from datetime import date, datetime, timedelta
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index, text
 from app.extensions import db
 
 
@@ -9,7 +9,6 @@ class Position(db.Model):
         CheckConstraint("length(trim(title)) BETWEEN 1 AND 100", name="ck_position_title_length"),
         CheckConstraint("length(description) <= 500", name="ck_position_description_length"),
     )
-
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(100), nullable=False, unique=True)
     description = db.Column(db.String(500), nullable=False, default="", server_default="")
@@ -33,7 +32,6 @@ class Employee(db.Model):
         CheckConstraint("length(trim(full_name)) BETWEEN 1 AND 150", name="ck_employee_name_length"),
         CheckConstraint("email IS NULL OR length(email) <= 254", name="ck_employee_email_length"),
     )
-
     id = db.Column(db.Integer, primary_key=True)
     full_name = db.Column(db.String(150), nullable=False)
     email = db.Column(db.String(254), nullable=True, unique=True)
@@ -74,7 +72,6 @@ class Shift(db.Model):
             name="ck_shift_assignment_state",
         ),
     )
-
     id = db.Column(db.Integer, primary_key=True)
     start_at = db.Column(db.DateTime, nullable=False, index=True)
     end_at = db.Column(db.DateTime, nullable=False, index=True)
@@ -118,16 +115,10 @@ class Absence(db.Model):
     __tablename__ = "absences"
     __table_args__ = (
         CheckConstraint("end_date >= start_date", name="ck_absence_date_range"),
-        CheckConstraint(
-            "absence_type IN ('vacation', 'sick_leave', 'other')",
-            name="ck_absence_type",
-        ),
+        CheckConstraint("absence_type IN ('vacation', 'sick_leave', 'other')", name="ck_absence_type"),
     )
-
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(
-        db.Integer, db.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    employee_id = db.Column(db.Integer, db.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
     start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.Date, nullable=False)
     absence_type = db.Column(db.String(30), nullable=False, default="vacation", server_default="vacation")
@@ -136,11 +127,8 @@ class Absence(db.Model):
     def __init__(self, employee_id: int, start_date: date, end_date: date, absence_type: str = "vacation"):
         if type(employee_id) is not int or employee_id <= 0:
             raise ValueError("Необходимо указать сотрудника.")
-        if (
-            not isinstance(start_date, date) or isinstance(start_date, datetime)
-            or not isinstance(end_date, date) or isinstance(end_date, datetime)
-            or end_date < start_date
-        ):
+        if (not isinstance(start_date, date) or isinstance(start_date, datetime)
+                or not isinstance(end_date, date) or isinstance(end_date, datetime) or end_date < start_date):
             raise ValueError("Некорректный период отсутствия.")
         if absence_type not in {"vacation", "sick_leave", "other"}:
             raise ValueError("Неизвестный тип отсутствия.")
@@ -154,19 +142,14 @@ class DayOff(db.Model):
         UniqueConstraint("employee_id", "day_date", name="uq_employee_day_off"),
         CheckConstraint("length(note) <= 250", name="ck_day_off_note_length"),
     )
-
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(
-        db.Integer, db.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    employee_id = db.Column(db.Integer, db.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
     day_date = db.Column(db.Date, nullable=False)
     note = db.Column(db.String(250), nullable=False, default="", server_default="")
 
     def __init__(self, employee_id: int, day_date: date, note: str = ""):
-        if (
-            type(employee_id) is not int or employee_id <= 0
-            or not isinstance(day_date, date) or isinstance(day_date, datetime)
-        ):
+        if (type(employee_id) is not int or employee_id <= 0
+                or not isinstance(day_date, date) or isinstance(day_date, datetime)):
             raise ValueError("Некорректные данные выходного дня.")
         if not isinstance(note, str) or len(note) > 250:
             raise ValueError("Комментарий к выходному должен быть строкой до 250 символов.")
@@ -178,14 +161,18 @@ class WorkLimit(db.Model):
     __table_args__ = (
         CheckConstraint("max_hours > 0 AND max_hours <= 168", name="ck_work_limit_range"),
         CheckConstraint("period_type = 'week'", name="ck_work_limit_period"),
+        Index("uq_work_limit_employee_week", "employee_id", unique=True,
+              postgresql_where=text("employee_id IS NOT NULL"),
+              sqlite_where=text("employee_id IS NOT NULL")),
+        Index("uq_work_limit_default_week", "period_type", unique=True,
+              postgresql_where=text("employee_id IS NULL"),
+              sqlite_where=text("employee_id IS NULL")),
     )
-
     id = db.Column(db.Integer, primary_key=True)
-    employee_id = db.Column(
-        db.Integer, db.ForeignKey("employees.id", ondelete="CASCADE"), nullable=True, index=True
-    )
+    employee_id = db.Column(db.Integer, db.ForeignKey("employees.id", ondelete="CASCADE"), nullable=True, index=True)
     max_hours = db.Column(db.Float, nullable=False, default=40.0, server_default="40")
     period_type = db.Column(db.String(20), nullable=False, default="week", server_default="week")
+    employee = db.relationship("Employee")
 
     def __init__(self, max_hours: float = 40.0, employee_id: int | None = None, period_type: str = "week"):
         if not isinstance(max_hours, (int, float)) or isinstance(max_hours, bool) or not 0 < max_hours <= 168:

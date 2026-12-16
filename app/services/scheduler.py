@@ -40,24 +40,31 @@ class SchedulerService:
     def projected_load_score(self, employee_id: int, shift: Shift) -> tuple[float, float, int]:
         resulting_loads = []
         for week_start, segment_start, segment_end in self._shift_week_segments(shift):
-            existing = self.weekly_load(employee_id, week_start.date())
+            existing = self.weekly_load(employee_id, week_start.date(), exclude_shift_id=shift.id)
             added = (segment_end - segment_start).total_seconds() / 3600
             resulting_loads.append(existing + added)
         return max(resulting_loads, default=0.0), sum(resulting_loads), employee_id
 
-    def eligible_employees(self, shift: Shift, weekly_limit: float = 40.0) -> list[Employee]:
-        if not isinstance(weekly_limit, (int, float)) or isinstance(weekly_limit, bool) or weekly_limit <= 0:
-            raise ValueError("Недельный лимит должен быть положительным числом.")
-        candidates = self.session.query(Employee).filter(
+    def eligible_employees(self, shift: Shift, weekly_limit: float | None = None) -> list[Employee]:
+        if weekly_limit is not None and (
+            not isinstance(weekly_limit, (int, float)) or isinstance(weekly_limit, bool)
+            or not 0 < weekly_limit <= 168
+        ):
+            raise ValueError("Недельный лимит должен быть числом от 0 до 168 часов.")
+        candidates = (self.session.query(Employee).filter(
             Employee.is_active.is_(True),
             Employee.position_id == shift.required_position_id
-        ).order_by(Employee.id).all()
+        ).order_by(Employee.id).populate_existing().all())
         return [employee for employee in candidates
                 if self.schedule_service._check_assignment_for_shift(employee, shift, weekly_limit)[0]]
 
-    def auto_assign(self, shift_ids: list[int] | None = None, weekly_limit: float = 40.0) -> DistributionResult:
-        if not isinstance(weekly_limit, (int, float)) or isinstance(weekly_limit, bool) or weekly_limit <= 0:
-            raise ValueError("Недельный лимит должен быть положительным числом.")
+    def auto_assign(self, shift_ids: list[int] | None = None,
+                    weekly_limit: float | None = None) -> DistributionResult:
+        if weekly_limit is not None and (
+            not isinstance(weekly_limit, (int, float)) or isinstance(weekly_limit, bool)
+            or not 0 < weekly_limit <= 168
+        ):
+            raise ValueError("Недельный лимит должен быть числом от 0 до 168 часов.")
         if shift_ids is not None and not isinstance(shift_ids, (list, tuple)):
             raise ValueError("Список ID смен должен быть коллекцией.")
         if shift_ids is not None and any(type(item) is not int or item <= 0 for item in shift_ids):
@@ -66,7 +73,7 @@ class SchedulerService:
             return DistributionResult()
 
         try:
-            query = self.session.query(Shift).filter(Shift.employee_id.is_(None))
+            query = self.session.query(Shift).filter(Shift.employee_id.is_(None), Shift.status == "open")
             if shift_ids is not None:
                 query = query.filter(Shift.id.in_(set(shift_ids)))
                 found_ids = {row.id for row in query.all()}
@@ -77,28 +84,35 @@ class SchedulerService:
                         raise ValueError("Одна из смен уже назначена.")
                     raise LookupError(f"Смены не найдены: {sorted(missing_ids)}.")
 
-            # Lock all relevant employees in a stable ID order before locking
-            # shifts. This serializes competing scheduler/administrator writes.
             open_shifts = query.order_by(Shift.start_at, Shift.id).all()
             if not open_shifts:
                 return DistributionResult()
+
             position_ids = {shift.required_position_id for shift in open_shifts}
+            # Lock employee rows in deterministic order, then lock shift rows.
+            # Re-evaluate the objects after acquiring locks (populate_existing).
             (self.session.query(Employee)
              .filter(Employee.is_active.is_(True), Employee.position_id.in_(position_ids))
-             .order_by(Employee.id).with_for_update().all())
-            shift_query = self.session.query(Shift).filter(Shift.id.in_([s.id for s in open_shifts]))
-            shifts = shift_query.order_by(Shift.start_at, Shift.id).with_for_update().all()
+             .order_by(Employee.id).with_for_update().populate_existing().all())
 
+            shift_ids_to_lock = [item.id for item in open_shifts]
+            locked_shifts = (self.session.query(Shift)
+                             .filter(Shift.id.in_(shift_ids_to_lock))
+                             .order_by(Shift.start_at, Shift.id)
+                             .with_for_update().populate_existing().all())
             result = DistributionResult()
+            shifts = []
+            for shift in locked_shifts:
+                if shift.status != "open" or shift.employee_id is not None:
+                    result.unfilled.append((shift.id, "Смена была назначена параллельной операцией; она не перезаписана."))
+                else:
+                    shifts.append(shift)
+
             pending = list(shifts)
             while pending:
-                # Recalculate feasible candidates after every assignment. This
-                # is important because weekly limits and overlaps can change.
-                options = [(shift, self.eligible_employees(shift, float(weekly_limit)))
-                           for shift in pending]
+                options = [(shift, self.eligible_employees(shift, weekly_limit)) for shift in pending]
                 options.sort(key=lambda pair: (len(pair[1]), pair[0].start_at, pair[0].id))
                 shift, candidates = options[0]
-
                 if not candidates:
                     result.unfilled.append((
                         shift.id,
@@ -111,7 +125,6 @@ class SchedulerService:
                     self.session.flush()
                     result.assigned.append((shift.id, chosen.id))
                 pending.remove(shift)
-                # Control returns to the start of the loop and recomputes MRV.
             self.session.commit()
             return result
         except Exception:

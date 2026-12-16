@@ -1,5 +1,5 @@
 from datetime import datetime, time, timedelta
-from app.models import Employee, Position, Shift, Absence, DayOff
+from app.models import Employee, Position, Shift, Absence, DayOff, WorkLimit
 
 _UNSET = object()
 
@@ -16,8 +16,30 @@ class ScheduleService:
                 .filter(Employee.id.in_(ids))
                 .order_by(Employee.id)
                 .with_for_update()
+                .populate_existing()
                 .all())
         return {employee.id: employee for employee in rows}
+
+    def resolve_weekly_limit(self, employee_id: int, override=None) -> float:
+        """Employee-specific limit wins; then global DB limit; then 40h fallback.
+        An explicit override is retained for controlled administrative/test calls.
+        """
+        if override is not None:
+            if (not isinstance(override, (int, float)) or isinstance(override, bool)
+                    or not 0 < override <= 168):
+                raise ValueError("Недельный лимит должен быть числом от 0 до 168 часов.")
+            return float(override)
+        personal = (self.session.query(WorkLimit)
+                    .filter(WorkLimit.employee_id == employee_id,
+                            WorkLimit.period_type == "week")
+                    .first())
+        if personal is not None:
+            return float(personal.max_hours)
+        default = (self.session.query(WorkLimit)
+                   .filter(WorkLimit.employee_id.is_(None),
+                           WorkLimit.period_type == "week")
+                   .first())
+        return float(default.max_hours) if default is not None else 40.0
 
     def create_shift(self, start_at: datetime, end_at: datetime, required_position_id: int) -> Shift:
         if self.session.get(Position, required_position_id) is None:
@@ -53,22 +75,27 @@ class ScheduleService:
         monday = value - timedelta(days=value.weekday())
         return datetime.combine(monday, time.min), datetime.combine(monday + timedelta(days=7), time.min)
 
-    def weekly_load(self, employee_id: int, on_date) -> float:
+    def weekly_load(self, employee_id: int, on_date, exclude_shift_id: int | None = None) -> float:
         week_start, week_end = self._week_bounds(on_date)
-        existing = self.session.query(Shift).filter(
+        statement = self.session.query(Shift).filter(
             Shift.employee_id == employee_id,
             Shift.start_at < week_end,
             Shift.end_at > week_start
-        ).all()
+        )
+        if exclude_shift_id is not None:
+            statement = statement.filter(Shift.id != exclude_shift_id)
+        existing = statement.all()
         return sum(
             (min(item.end_at, week_end) - max(item.start_at, week_start)).total_seconds() / 3600
             for item in existing
         )
 
     def _check_assignment_for_shift(self, employee: Employee, shift: Shift,
-                                    weekly_limit: float = 40.0) -> tuple[bool, str]:
-        if not isinstance(weekly_limit, (int, float)) or isinstance(weekly_limit, bool) or weekly_limit <= 0:
-            return False, "Недельный лимит должен быть положительным числом."
+                                    weekly_limit: float | None = None) -> tuple[bool, str]:
+        try:
+            effective_limit = self.resolve_weekly_limit(employee.id, weekly_limit)
+        except ValueError as exc:
+            return False, str(exc)
         if not employee.is_active:
             return False, "Сотрудник неактивен."
         if employee.position_id != shift.required_position_id:
@@ -83,8 +110,6 @@ class ScheduleService:
         if overlaps:
             return False, "У сотрудника уже есть пересекающаяся смена."
 
-        # Absence and days off are full calendar dates. Every date touched by
-        # [start_at, end_at) is checked, including the date after midnight.
         last_included_date = (shift.end_at - timedelta(microseconds=1)).date()
         absence = self.session.query(Absence).filter(
             Absence.employee_id == employee.id,
@@ -102,20 +127,19 @@ class ScheduleService:
         if day_off:
             return False, "Смена пересекается с выходным сотрудника."
 
-        # Split the shift at every Monday 00:00 boundary. Each part belongs
-        # entirely to one Monday-Sunday work week.
         cursor = shift.start_at
         while cursor < shift.end_at:
-            week_start, week_end = self._week_bounds(cursor.date())
+            _, week_end = self._week_bounds(cursor.date())
             segment_end = min(shift.end_at, week_end)
-            existing_hours = self.weekly_load(employee.id, cursor.date())
+            existing_hours = self.weekly_load(employee.id, cursor.date(), exclude_shift_id=shift.id)
             new_hours = (segment_end - cursor).total_seconds() / 3600
-            if existing_hours + new_hours > weekly_limit:
-                return False, f"Превышен недельный лимит {weekly_limit:g} часов."
+            if existing_hours + new_hours > effective_limit:
+                return False, f"Превышен недельный лимит {effective_limit:g} часов."
             cursor = segment_end
         return True, "Назначение допустимо."
 
-    def check_assignment(self, employee_id: int, shift_id: int, weekly_limit: float = 40.0) -> tuple[bool, str]:
+    def check_assignment(self, employee_id: int, shift_id: int,
+                         weekly_limit: float | None = None) -> tuple[bool, str]:
         employee = self.session.get(Employee, employee_id)
         shift = self.session.get(Shift, shift_id)
         if employee is None:
@@ -124,20 +148,20 @@ class ScheduleService:
             return False, "Смена не найдена."
         return self._check_assignment_for_shift(employee, shift, weekly_limit)
 
-    def assign_employee(self, employee_id: int, shift_id: int, weekly_limit: float = 40.0) -> Shift:
+    def assign_employee(self, employee_id: int, shift_id: int,
+                        weekly_limit: float | None = None) -> Shift:
         try:
-            # Lock the employee row first. PostgreSQL holds this lock until
-            # commit, serializing assignments for the same employee.
             locked = self._lock_employees([employee_id])
             employee = locked.get(employee_id)
             if employee is None:
                 raise LookupError(f"Сотрудник с ID {employee_id} не найден.")
             shift = (self.session.query(Shift).filter_by(id=shift_id)
-                     .with_for_update().one_or_none())
+                     .with_for_update().populate_existing().one_or_none())
             if shift is None:
                 raise LookupError(f"Смена с ID {shift_id} не найдена.")
             if shift.employee_id is not None and shift.employee_id != employee_id:
                 raise ValueError("Смена уже назначена другому сотруднику.")
+            # Both employee and shift are refreshed after their row locks.
             allowed, reason = self._check_assignment_for_shift(employee, shift, weekly_limit)
             if not allowed:
                 raise ValueError(reason)
@@ -150,18 +174,19 @@ class ScheduleService:
 
     def update_shift(self, shift_id: int, *, start_at=_UNSET, end_at=_UNSET,
                      required_position_id=_UNSET, employee_id=_UNSET,
-                     weekly_limit: float = 40.0) -> Shift:
+                     weekly_limit: float | None = None) -> Shift:
         try:
             initial = self.get_shift(shift_id)
-            target_employee_id = initial.employee_id if employee_id is _UNSET else employee_id
+            initial_employee_id = initial.employee_id
+            target_employee_id = initial_employee_id if employee_id is _UNSET else employee_id
             if target_employee_id is not None and (type(target_employee_id) is not int or target_employee_id <= 0):
                 raise ValueError("Некорректный идентификатор сотрудника.")
-            locked = self._lock_employees([initial.employee_id, target_employee_id])
+            locked = self._lock_employees([initial_employee_id, target_employee_id])
             shift = (self.session.query(Shift).filter_by(id=shift_id)
-                     .with_for_update().one_or_none())
+                     .with_for_update().populate_existing().one_or_none())
             if shift is None:
                 raise LookupError(f"Смена с ID {shift_id} не найдена.")
-            if shift.employee_id != initial.employee_id:
+            if shift.employee_id != initial_employee_id:
                 raise RuntimeError("Смена была параллельно изменена. Повторите операцию.")
             if start_at is not _UNSET:
                 shift.start_at = start_at

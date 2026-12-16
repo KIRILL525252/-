@@ -205,3 +205,104 @@ def test_database_rejects_unknown_shift_status(session, sample_data):
     with pytest.raises(Exception):
         session.commit()
     session.rollback()
+
+
+def test_editing_assigned_shift_does_not_count_it_twice(session, sample_data):
+    from app.models import WorkLimit
+    position, employee, _ = sample_data
+    session.add(WorkLimit(max_hours=10, employee_id=employee.id))
+    session.commit()
+    service = ScheduleService(session)
+    shift = service.create_shift(datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id)
+    service.assign_employee(employee.id, shift.id)
+    updated = service.update_shift(shift.id, end_at=datetime(2026, 12, 21, 19))
+    assert updated.duration_hours == 10
+    assert service.weekly_load(employee.id, date(2026, 12, 21)) == 10
+
+
+def test_individual_work_limit_is_loaded_from_database(session, sample_data):
+    from app.models import WorkLimit
+    position, employee, _ = sample_data
+    session.add(WorkLimit(max_hours=8, employee_id=employee.id))
+    session.commit()
+    shift = ScheduleService(session).create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 18), position.id
+    )
+    allowed, reason = ScheduleService(session).check_assignment(employee.id, shift.id)
+    assert not allowed
+    assert "8 часов" in reason
+
+
+def test_scheduler_uses_individual_work_limits(session, sample_data):
+    from app.models import WorkLimit
+    position, employee, second = sample_data
+    session.add(WorkLimit(max_hours=8, employee_id=employee.id))
+    session.commit()
+    shift = ScheduleService(session).create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 18), position.id
+    )
+    result = SchedulerService(session).auto_assign([shift.id])
+    assert result.assigned == [(shift.id, second.id)]
+    assert result.unfilled == []
+
+
+def test_employee_role_cannot_change_when_assigned_shift_requires_old_role(session, sample_data):
+    position, employee, _ = sample_data
+    other_position = EmployeeService(session).add_position("Администратор")
+    shift = ScheduleService(session).create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id
+    )
+    ScheduleService(session).assign_employee(employee.id, shift.id)
+    with pytest.raises(ValueError, match="Нельзя изменить должность"):
+        EmployeeService(session).update_employee(employee.id, position_id=other_position.id)
+    assert EmployeeService(session).get_employee(employee.id).position_id == position.id
+
+
+def test_employee_with_assigned_shifts_cannot_be_deactivated(session, sample_data):
+    position, employee, _ = sample_data
+    shift = ScheduleService(session).create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id
+    )
+    ScheduleService(session).assign_employee(employee.id, shift.id)
+    with pytest.raises(ValueError, match="Нельзя деактивировать"):
+        EmployeeService(session).deactivate_employee(employee.id)
+    assert EmployeeService(session).get_employee(employee.id).is_active is True
+
+
+def test_postgres_concurrent_assignment_rechecks_locked_shift(app, sample_data):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.engine import make_url
+    from app.extensions import db
+
+    if db.engine.dialect.name != "postgresql":
+        pytest.skip("Проверка блокировок выполняется только на PostgreSQL.")
+
+    position, employee1, employee2 = sample_data
+    shift = ScheduleService(db.session).create_shift(
+        datetime(2026, 12, 21, 9), datetime(2026, 12, 21, 17), position.id
+    )
+    barrier = Barrier(2)
+    engine = db.engine
+    SessionFactory = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def assign(employee_id):
+        with app.app_context():
+            local_session = SessionFactory()
+            try:
+                barrier.wait(timeout=5)
+                ScheduleService(local_session).assign_employee(employee_id, shift.id)
+                return "assigned"
+            except ValueError:
+                return "rejected"
+            finally:
+                local_session.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(assign, [employee1.id, employee2.id]))
+
+    assert sorted(results) == ["assigned", "rejected"]
+    db.session.expire_all()
+    saved = ScheduleService(db.session).get_shift(shift.id)
+    assert saved.employee_id in {employee1.id, employee2.id}

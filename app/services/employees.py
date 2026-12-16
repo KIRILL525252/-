@@ -1,5 +1,6 @@
 from sqlalchemy.exc import IntegrityError
-from app.models import Employee, Position
+from app.models import Employee, Position, Shift
+
 
 class EmployeeService:
     def __init__(self, session):
@@ -45,30 +46,58 @@ class EmployeeService:
 
     def update_employee(self, employee_id: int, *, full_name: str | None = None,
                         position_id: int | None = None, email: str | None = None) -> Employee:
-        employee = self.get_employee(employee_id)
-        if full_name is not None:
-            clean_name = full_name.strip() if isinstance(full_name, str) else ""
-            if not clean_name:
-                raise ValueError("ФИО не может быть пустым.")
-            employee.full_name = clean_name
-        if position_id is not None:
-            if self.session.get(Position, position_id) is None:
-                raise LookupError("Указанная должность не найдена.")
-            employee.position_id = position_id
-        if email is not None:
-            clean_email = email.strip().lower()
-            if clean_email and "@" not in clean_email:
-                raise ValueError("Указан некорректный email.")
-            employee.email = clean_email or None
         try:
+            employee = (self.session.query(Employee).filter_by(id=employee_id)
+                        .with_for_update().populate_existing().one_or_none())
+            if employee is None:
+                raise LookupError(f"Сотрудник с ID {employee_id} не найден.")
+            if full_name is not None:
+                clean_name = full_name.strip() if isinstance(full_name, str) else ""
+                if not clean_name or len(clean_name) > 150:
+                    raise ValueError("ФИО должно содержать от 1 до 150 символов.")
+                employee.full_name = clean_name
+            if position_id is not None and position_id != employee.position_id:
+                if self.session.get(Position, position_id) is None:
+                    raise LookupError("Указанная должность не найдена.")
+                conflicts = (self.session.query(Shift.id).filter(
+                    Shift.employee_id == employee.id,
+                    Shift.required_position_id != position_id
+                ).all())
+                if conflicts:
+                    raise ValueError(
+                        "Нельзя изменить должность: она не соответствует уже назначенным сменам "
+                        f"(ID смен: {[row.id for row in conflicts]}). Сначала переназначьте или снимите смены."
+                    )
+                employee.position_id = position_id
+            if email is not None:
+                clean_email = email.strip().lower()
+                if clean_email and "@" not in clean_email:
+                    raise ValueError("Указан некорректный email.")
+                employee.email = clean_email or None
             self.session.commit()
+            return employee
         except IntegrityError as exc:
             self.session.rollback()
             raise ValueError("Email уже используется другим сотрудником.") from exc
-        return employee
+        except Exception:
+            self.session.rollback()
+            raise
 
     def deactivate_employee(self, employee_id: int) -> Employee:
-        employee = self.get_employee(employee_id)
-        employee.is_active = False
-        self.session.commit()
-        return employee
+        try:
+            employee = (self.session.query(Employee).filter_by(id=employee_id)
+                        .with_for_update().populate_existing().one_or_none())
+            if employee is None:
+                raise LookupError(f"Сотрудник с ID {employee_id} не найден.")
+            assigned = self.session.query(Shift.id).filter(Shift.employee_id == employee.id).all()
+            if assigned:
+                raise ValueError(
+                    "Нельзя деактивировать сотрудника с назначенными сменами. "
+                    f"Сначала снимите или переназначьте смены (ID: {[row.id for row in assigned]})."
+                )
+            employee.is_active = False
+            self.session.commit()
+            return employee
+        except Exception:
+            self.session.rollback()
+            raise
