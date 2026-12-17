@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Журнал действий - Планировщик{% endblock %}
+{% block content %}
+<h1>Журнал действий</h1>
+<section class="panel">
+<form method="get" class="toolbar">
+<div><label>Действие</label><select name="action"><option value="">Все действия</option>{% for v,t in [('create','Создание'),('update','Изменение'),('delete','Удаление')] %}<option value="{{ v }}" {% if action==v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+<div><label>Тип объекта</label><select name="object_type"><option value="">Все объекты</option>{% for v,t in [('Employee','Сотрудник'),('Shift','Смена'),('Position','Должность')] %}<option value="{{ v }}" {% if object_type==v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+<div><button type="submit">Фильтровать</button><a class="button secondary" href="{{ url_for('insights.activity_page') }}">Сбросить</a></div>
+</form>
+<p class="muted">Показаны последние 500 событий. Пользователь: руководитель (авторизация в учебной версии не включена).</p>
+<table><thead><tr><th>Дата и время</th><th>Действие</th><th>Объект</th><th>ID</th><th>Результат</th><th>Изменения</th></tr></thead><tbody>
+{% for item in entries %}<tr><td>{{ item.occurred_at.strftime('%d.%m.%Y %H:%M:%S') }}</td><td>{{ {'create':'Создание','update':'Изменение','delete':'Удаление'}.get(item.action,item.action) }}</td><td>{{ {'Employee':'Сотрудник','Shift':'Смена','Position':'Должность'}.get(item.object_type,item.object_type) }}</td><td>{{ item.object_id or '—' }}</td><td>{{ item.result }}</td><td><small>{{ item.before_values or '' }}{% if item.after_values %}<br>→ {{ item.after_values }}{% endif %}</small></td></tr>
+{% else %}<tr><td colspan="6" class="muted">Записей пока нет.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}
