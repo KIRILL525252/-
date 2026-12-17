@@ -1,5 +1,6 @@
 from datetime import datetime
 from flask import Blueprint, flash, redirect, render_template, request, url_for
+from sqlalchemy import or_
 
 from app.extensions import db
 from app.models import Employee, Position, Shift
@@ -52,7 +53,16 @@ def employees():
     position_filter = request.args.get("position_id", type=int)
     active_only = request.args.get("show_archived") != "1"
     try:
-        employee_list = service.search_employees(query, position_filter, active_only)
+        employee_query = Employee.query.join(Position)
+        if query.strip():
+            pattern = "%" + query.strip() + "%"
+            employee_query = employee_query.filter(or_(Employee.full_name.ilike(pattern), Employee.email.ilike(pattern), Position.title.ilike(pattern)))
+        if position_filter:
+            employee_query = employee_query.filter(Employee.position_id == position_filter)
+        if active_only:
+            employee_query = employee_query.filter(Employee.is_active.is_(True))
+        sort_column = {"name": Employee.full_name, "position": Position.title, "email": Employee.email}.get(request.args.get("sort"), Employee.full_name)
+        employee_list = employee_query.order_by(sort_column.desc() if request.args.get("direction") == "desc" else sort_column.asc()).all()
     except ValueError as exc:
         flash(str(exc), "error")
         employee_list = []
