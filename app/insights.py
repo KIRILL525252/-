@@ -126,9 +126,8 @@ def export_employees():
     position_id = request.args.get("position_id", type=int)
     if position_id:
         query = query.filter(Employee.position_id == position_id)
-    active = request.args.get("active", "")
-    if active in {"1", "0"}:
-        query = query.filter(Employee.is_active == (active == "1"))
+    if request.args.get("show_archived") != "1":
+        query = query.filter(Employee.is_active.is_(True))
     sort = request.args.get("sort", "full_name")
     column = {"full_name": Employee.full_name, "position": Position.title, "email": Employee.email}.get(sort, Employee.full_name)
     direction = request.args.get("direction", "asc")
