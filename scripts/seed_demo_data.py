@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from app import create_app
 from app.extensions import db
 from app.models import Position, Employee, Shift
+from app.services.schedules import ScheduleService
 
 
 def seed():
@@ -37,9 +38,14 @@ def seed():
             start = base + timedelta(days=index % 28, hours=(index % 3) * 2)
             exists = Shift.query.filter_by(start_at=start, required_position_id=position.id).first()
             if exists is None:
-                db.session.add(Shift(start, start + timedelta(hours=4 + (index % 5)), position.id))
+                shift = Shift(start, start + timedelta(hours=4 + (index % 5)), position.id)
+                db.session.add(shift)
+                db.session.flush()
+                if index % 2 == 0:
+                    ScheduleService(db.session).assign_employee(employee.id, shift.id)
         db.session.commit()
-        print(f"Демонстрационные данные готовы: {len(employees)} сотрудников, {Shift.query.count()} смен.")
+        assigned = Shift.query.filter_by(status="assigned").count()
+        print(f"Демонстрационные данные готовы: {len(employees)} сотрудников, {Shift.query.count()} смен, назначено: {assigned}.")
 
 
 if __name__ == "__main__":
