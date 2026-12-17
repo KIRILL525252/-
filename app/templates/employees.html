@@ -29,7 +29,7 @@
   <div><label><input style="width:auto" type="checkbox" name="show_archived" value="1" {% if show_archived %}checked{% endif %}> Показать архивных</label></div>
   <div><label>Сортировка</label><select name="sort"><option value="name">ФИО</option><option value="position">Должность</option><option value="email">Email</option></select></div><div><label>Порядок</label><select name="direction"><option value="asc">По возрастанию</option><option value="desc">По убыванию</option></select></div><div><button type="submit">Применить фильтр</button> <a class="button secondary" href="/employees">Сбросить</a></div>
 </form>
-<p class="muted">Найдено записей: {{ result_count }}</p><p><a class="button secondary" href="/export/employees.csv?q={{ query|urlencode }}&position_id={{ position_filter or '' }}">Экспорт результата CSV</a></p><table><thead><tr><th>ФИО</th><th>Должность</th><th>Email</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+<p class="muted">Найдено записей: {{ result_count }}</p><p><a class="button secondary" href="/export/employees.csv?q={{ query|urlencode }}&position_id={{ position_filter or 0 }}&show_archived={{ 1 if show_archived else 0 }}">Экспорт результата CSV</a></p><table><thead><tr><th>ФИО</th><th>Должность</th><th>Email</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
 {% for employee in employees %}<tr>
 <td>{{ employee.full_name }}</td><td>{{ employee.position.title }}</td><td>{{ employee.email or '—' }}</td><td>{{ 'Активен' if employee.is_active else 'В архиве' }}</td>
 <td><div class="actions"><a class="button secondary" href="{{ url_for('main.edit_employee', employee_id=employee.id) }}">Изменить</a>
