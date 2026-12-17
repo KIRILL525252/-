@@ -73,6 +73,7 @@ def employees():
         query=query,
         position_filter=position_filter,
         show_archived=not active_only,
+        result_count=len(employee_list),
     )
 
 
@@ -137,20 +138,42 @@ def shifts():
 
     status_filter = request.args.get("status", "")
     position_filter = request.args.get("position_id", type=int)
-    try:
-        shift_list = schedule_service.list_shifts(
-            status=status_filter or None,
-            position_id=position_filter,
-        )
-    except ValueError as exc:
-        flash(str(exc), "error")
-        shift_list = schedule_service.list_shifts()
+    employee_filter = request.args.get("employee_id", type=int)
+    search_query = request.args.get("q", "").strip()
+    shift_query = Shift.query.join(Position, Shift.required_position_id == Position.id).outerjoin(Employee, Shift.employee_id == Employee.id)
+    if search_query:
+        pattern = "%" + search_query + "%"
+        shift_query = shift_query.filter(or_(Position.title.ilike(pattern), Employee.full_name.ilike(pattern)))
+    if status_filter in {"open", "assigned"}:
+        shift_query = shift_query.filter(Shift.status == status_filter)
+    if position_filter:
+        shift_query = shift_query.filter(Shift.required_position_id == position_filter)
+    if employee_filter:
+        shift_query = shift_query.filter(Shift.employee_id == employee_filter)
+    if request.args.get("date_from"):
+        try:
+            shift_query = shift_query.filter(Shift.start_at >= datetime.fromisoformat(request.args["date_from"]))
+        except ValueError:
+            flash("Некорректная дата начала фильтра.", "error")
+    if request.args.get("date_to"):
+        try:
+            from datetime import date, time, timedelta
+            upper = datetime.combine(date.fromisoformat(request.args["date_to"]) + timedelta(days=1), time.min)
+            shift_query = shift_query.filter(Shift.start_at < upper)
+        except ValueError:
+            flash("Некорректная дата окончания фильтра.", "error")
+    sort_column = {"end": Shift.end_at, "status": Shift.status, "position": Position.title}.get(request.args.get("sort"), Shift.start_at)
+    shift_query = shift_query.order_by(sort_column.desc() if request.args.get("direction") == "desc" else sort_column.asc(), Shift.id.asc())
+    shift_list = shift_query.all()
     return render_template(
         "shifts.html",
         shifts=shift_list,
         positions=employee_service.list_positions(),
         status_filter=status_filter,
         position_filter=position_filter,
+        employee_filter=employee_filter,
+        search_query=search_query,
+        result_count=len(shift_list),
     )
 
 
