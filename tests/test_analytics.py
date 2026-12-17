@@ -60,7 +60,7 @@ def test_employee_search_combines_name_email_and_position_filters(app, sample_da
     response = app.test_client().get("/employees?q=anna&position_id=" + str(position.id))
     assert response.status_code == 200
     assert "Анна Смирнова".encode("utf-8") in response.data
-    assert b"Найдено записей: 1" in response.data
+    assert "Найдено записей: 1".encode("utf-8") in response.data
     empty = app.test_client().get("/employees?q=missing-record")
     assert empty.status_code == 200
     assert "Сотрудники не найдены".encode("utf-8") in empty.data
