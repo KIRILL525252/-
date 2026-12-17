@@ -44,7 +44,7 @@ def test_activity_log_persists_employee_creation_and_filters(app, sample_data):
     assert response.status_code == 200
     log = client.get("/activity?action=create&object_type=Employee")
     assert log.status_code == 200
-    assert "Журнал Тестов".encode("utf-8") not in log.data  # snapshots are stored as structured JSON
+    assert "Журнал Тестов".encode("utf-8") in log.data
     with app.app_context():
         from app.audit import AuditLog
         from app.extensions import db
