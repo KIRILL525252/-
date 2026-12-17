@@ -5,6 +5,9 @@
 ```mermaid
 erDiagram
     POSITION ||--o{ EMPLOYEE : "должность"
+    AUDIT_LOG }o..o| EMPLOYEE : "фиксирует изменения"
+    AUDIT_LOG }o..o| SHIFT : "фиксирует изменения"
+    AUDIT_LOG }o..o| POSITION : "фиксирует изменения"
     POSITION ||--o{ SHIFT : "требуемая должность"
     EMPLOYEE o|--o{ SHIFT : "назначен на"
     EMPLOYEE ||--o{ ABSENCE : "периоды отсутствия"
@@ -44,7 +47,7 @@ erDiagram
         date day_date
         varchar note
     }
-    WORK_LIMIT {
+    AUDIT_LOG {\n        int id PK\n        datetime occurred_at\n        varchar action\n        varchar object_type\n        int object_id\n        varchar result\n        varchar actor\n        text before_values\n        text after_values\n    }\n    WORK_LIMIT {
         int id PK
         int employee_id FK "NULL means global default"
         float max_hours
@@ -53,6 +56,7 @@ erDiagram
 ```
 
 ## Примечания
+- AuditLog хранит события создания, изменения и удаления доменных объектов; object_type + object_id указывают на изменённую запись. Поля before_values и after_values содержат JSON-снимки.
 - Один сотрудник имеет одну должность; должность может быть у многих сотрудников.
 - Смена всегда требует одну должность и может быть назначена не более чем одному сотруднику.
 - Отсутствия и выходные принадлежат конкретному сотруднику.
