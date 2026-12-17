@@ -25,6 +25,12 @@ def _period():
     return start, end
 
 
+def _hours_in_period(shift, lower, upper):
+    clipped_start = max(shift.start_at, lower)
+    clipped_end = min(shift.end_at, upper)
+    return max(0.0, (clipped_end - clipped_start).total_seconds() / 3600)
+
+
 def _csv_response(filename, headers, rows):
     stream = io.StringIO(newline="")
     stream.write("\ufeff")
@@ -66,19 +72,19 @@ def _filtered_shifts(args):
 def analytics_page():
     start, end = _period()
     lower, upper = datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min)
-    shifts = Shift.query.filter(Shift.start_at >= lower, Shift.start_at < upper).all()
+    shifts = Shift.query.filter(Shift.start_at < upper, Shift.end_at > lower).all()
     employees_active = Employee.query.filter_by(is_active=True).count()
     assigned = sum(1 for item in shifts if item.employee_id is not None)
     open_count = len(shifts) - assigned
-    total_hours = sum(item.duration_hours for item in shifts)
-    assigned_hours = sum(item.duration_hours for item in shifts if item.employee_id is not None)
+    total_hours = sum(_hours_in_period(item, lower, upper) for item in shifts)
+    assigned_hours = sum(_hours_in_period(item, lower, upper) for item in shifts if item.employee_id is not None)
     average = total_hours / len(shifts) if shifts else 0
     grouped = {}
     for item in shifts:
         name = item.required_position.title
         row = grouped.setdefault(name, {"count": 0, "hours": 0.0, "assigned": 0})
         row["count"] += 1
-        row["hours"] += item.duration_hours
+        row["hours"] += _hours_in_period(item, lower, upper)
         row["assigned"] += int(item.employee_id is not None)
     categories = [{"name": key, **value} for key, value in sorted(grouped.items())]
     return render_template("analytics.html", start=start, end=end,
@@ -146,7 +152,7 @@ def export_analytics():
         name = item.required_position.title
         row = grouped.setdefault(name, [0, 0.0, 0])
         row[0] += 1
-        row[1] += item.duration_hours
+        row[1] += _hours_in_period(item, lower, upper)
         row[2] += int(item.employee_id is not None)
     rows = [[name, values[0], round(values[1], 2), values[2], values[0]-values[2]]
             for name, values in sorted(grouped.items())]
