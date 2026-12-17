@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Аналитика - Планировщик{% endblock %}
+{% block content %}
+<h1>Статистика и аналитика</h1>
+<section class="panel">
+<form method="get" class="toolbar">
+<div><label>С даты</label><input type="date" name="date_from" value="{{ start.isoformat() }}"></div>
+<div><label>По дату включительно</label><input type="date" name="date_to" value="{{ end.isoformat() }}"></div>
+<div><button type="submit">Обновить отчёт</button></div>
+<div><a class="button secondary" href="{{ url_for('insights.export_analytics', date_from=start.isoformat(), date_to=end.isoformat()) }}">Экспорт отчёта CSV</a></div>
+</form>
+</section>
+<div class="grid">
+{% for value,label in [(metrics.employees_active,'Активных сотрудников'),(metrics.total,'Смен за период'),(metrics.assigned,'Назначено смен'),(metrics.open,'Открытых смен'),(metrics.hours,'Всего часов'),(metrics.assigned_hours,'Назначено часов'),(metrics.average,'Средняя длительность, ч')] %}
+<section class="panel"><h2>{{ value }}</h2><p class="muted">{{ label }}</p></section>
+{% endfor %}
+</div>
+<section class="panel"><h2>Смены по должностям</h2>
+<table><thead><tr><th>Должность</th><th>Смен</th><th>Часов</th><th>Назначено</th><th>Открыто</th></tr></thead><tbody>
+{% for row in categories %}<tr><td>{{ row.name }}</td><td>{{ row.count }}</td><td>{{ "%.2f"|format(row.hours) }}</td><td>{{ row.assigned }}</td><td>{{ row.count-row.assigned }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">За выбранный период смен нет.</td></tr>{% endfor %}
+</tbody></table></section>
+<div class="grid">
+<section class="panel"><h2>Количество смен по должностям</h2><canvas id="countChart"></canvas></section>
+<section class="panel"><h2>Рабочие часы по должностям</h2><canvas id="hoursChart"></canvas></section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+const labels={{ chart_labels|safe }}, counts={{ chart_counts|safe }}, hours={{ chart_hours|safe }};
+if (window.Chart) {
+ new Chart(document.getElementById('countChart'),{type:'bar',data:{labels,datasets:[{label:'Смены',data:counts}]}});
+ new Chart(document.getElementById('hoursChart'),{type:'doughnut',data:{labels,datasets:[{label:'Часы',data:hours}]}});
+}
+</script>
+{% endblock %}
