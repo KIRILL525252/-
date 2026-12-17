@@ -10,9 +10,11 @@ def create_app(test_config=None):
 
     db.init_app(app)
 
-    from app import models  # noqa: F401
+    from app import models, audit  # noqa: F401
     from app.routes import main
+    from app.insights import insights
     app.register_blueprint(main)
+    app.register_blueprint(insights)
 
     with app.app_context():
         db.create_all()
