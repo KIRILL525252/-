@@ -8,6 +8,7 @@ from sqlalchemy import func, or_
 from app.extensions import db
 from app.models import Employee, Position, Shift
 from app.audit import AuditLog
+from app.accounts import current_user
 
 insights = Blueprint("insights", __name__)
 
@@ -112,7 +113,11 @@ def activity_page():
 
 @insights.get("/export/shifts.csv")
 def export_shifts():
-    rows = _filtered_shifts(request.args).all()
+    query = _filtered_shifts(request.args)
+    user = current_user()
+    if user and user.role == "employee":
+        query = query.filter(Shift.employee_id == user.employee_id) if user.employee_id else query.filter(Shift.id == -1)
+    rows = query.all()
     data = []
     for item in rows:
         data.append([item.id, item.start_at.strftime("%d.%m.%Y %H:%M"),
