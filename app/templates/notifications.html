@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Уведомления{% endblock %}{% block content %}
+<h1>Уведомления</h1><form method="post" action="{{ url_for('accounts.read_all_notifications') }}"><button class="secondary">Отметить все как прочитанные</button></form>
+<section class="panel"><table><thead><tr><th>Дата</th><th>Событие</th><th>Сообщение</th><th>Статус</th><th></th></tr></thead><tbody>
+{% for item in items %}<tr><td>{{ item.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ item.title }}</td><td>{{ item.message }}</td><td>{{ 'Прочитано' if item.is_read else 'Не прочитано' }}</td><td>{% if not item.is_read %}<form method="post" action="{{ url_for('accounts.read_notification', notification_id=item.id) }}"><button class="secondary">Прочитано</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="5">Уведомлений пока нет.</td></tr>{% endfor %}</tbody></table></section>{% endblock %}
