@@ -54,18 +54,19 @@ def capture_before_values(session, flush_context, instances):
 @event.listens_for(Session, "after_flush")
 def write_audit_entries(session, flush_context):
     before_map = session.info.pop("audit_before", {})
+    actor = session.info.get("audit_actor", "Руководитель")
     for obj in list(session.new):
         if type(obj).__name__ in _TRACKED:
-            session.add(AuditLog(action="create", object_type=type(obj).__name__,
+            session.add(AuditLog(action="create", object_type=type(obj).__name__, actor=actor,
                                  object_id=obj.id, after_values=json.dumps(_snapshot(obj), ensure_ascii=False)))
     for obj in list(session.dirty):
         if type(obj).__name__ in _TRACKED and id(obj) in before_map:
-            session.add(AuditLog(action="update", object_type=type(obj).__name__,
+            session.add(AuditLog(action="update", object_type=type(obj).__name__, actor=actor,
                                  object_id=getattr(obj, "id", None),
                                  before_values=json.dumps(before_map[id(obj)], ensure_ascii=False),
                                  after_values=json.dumps(_snapshot(obj), ensure_ascii=False)))
     for obj in list(session.deleted):
         if type(obj).__name__ in _TRACKED:
-            session.add(AuditLog(action="delete", object_type=type(obj).__name__,
+            session.add(AuditLog(action="delete", object_type=type(obj).__name__, actor=actor,
                                  object_id=getattr(obj, "id", None),
                                  before_values=json.dumps(_snapshot(obj), ensure_ascii=False)))
