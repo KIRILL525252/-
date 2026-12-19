@@ -9,6 +9,7 @@ def app():
     database_url = os.getenv("TEST_DATABASE_URL", "sqlite:///:memory:")
     application = create_app({
         "TESTING": True,
+        "AUTH_REQUIRED": False,
         "SQLALCHEMY_DATABASE_URI": database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
         "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True},
