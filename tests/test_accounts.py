@@ -242,3 +242,51 @@ def test_role_and_notifications_survive_app_restart(tmp_path):
         assert user.role == "manager"
         assert Notification.query.filter_by(user_id=user.id).count() == 1
         db.drop_all()
+
+
+def test_shift_creation_automatically_notifies_managers(secure_app):
+    with secure_app.app_context():
+        position = Position("Оператор")
+        db.session.add(position)
+        db.session.commit()
+        position_id = position.id
+    client = secure_app.test_client()
+    login(client)
+    response = client.post("/shifts", data={
+        "start_at": "2026-12-27T09:00", "end_at": "2026-12-27T17:00",
+        "required_position_id": str(position_id),
+    })
+    assert response.status_code == 302
+    with secure_app.app_context():
+        item = Notification.query.filter_by(user_id=1, event_type="shift_created").one()
+        assert "Создана новая смена" in item.title
+
+
+def test_assignment_automatically_notifies_linked_employee(secure_app):
+    with secure_app.app_context():
+        position = Position("Оператор")
+        db.session.add(position)
+        db.session.flush()
+        employee = Employee("Мария Сотрудник", position.id)
+        db.session.add(employee)
+        db.session.flush()
+        worker = User(username="worker", full_name="Мария Сотрудник", role="employee",
+                      employee_id=employee.id)
+        worker.set_password("StrongPass123")
+        db.session.add(worker)
+        db.session.commit()
+        position_id, employee_id, worker_id = position.id, employee.id, worker.id
+    admin = secure_app.test_client()
+    login(admin)
+    admin.post("/shifts", data={"start_at": "2026-12-28T09:00", "end_at": "2026-12-28T17:00",
+                                "required_position_id": str(position_id)})
+    with secure_app.app_context():
+        shift_id = Shift.query.one().id
+    response = admin.post(f"/shifts/{shift_id}/edit", data={
+        "start_at": "2026-12-28T09:00", "end_at": "2026-12-28T17:00",
+        "required_position_id": str(position_id), "employee_id": str(employee_id),
+    })
+    assert response.status_code == 302
+    with secure_app.app_context():
+        notice = Notification.query.filter_by(user_id=worker_id, event_type="shift_assigned").one()
+        assert f"#{shift_id}" in notice.message
