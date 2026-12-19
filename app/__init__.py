@@ -13,8 +13,44 @@ def create_app(test_config=None):
     from app import models, audit  # noqa: F401
     from app.routes import main
     from app.insights import insights
+    from app.accounts import accounts, current_user
+    from flask import abort, redirect, request, session, url_for, g
     app.register_blueprint(main)
     app.register_blueprint(insights)
+    app.register_blueprint(accounts)
+
+    @app.before_request
+    def enforce_access():
+        if not app.config.get("AUTH_REQUIRED", True):
+            return None
+        if request.endpoint in {"accounts.login", "accounts.login_submit", "accounts.register", "static"}:
+            return None
+        user = current_user()
+        if user is None:
+            return redirect(url_for("accounts.login", next=request.path))
+        if not user.is_active:
+            session.clear()
+            return redirect(url_for("accounts.login"))
+        g.current_user = user
+        path = request.path
+        if path.startswith("/admin/") and user.role != "admin":
+            abort(403)
+        if path.startswith(("/employees", "/positions")) and user.role not in {"admin", "manager"}:
+            abort(403)
+        if path.startswith("/shifts") and request.method != "GET" and user.role not in {"admin", "manager"}:
+            abort(403)
+        if path.startswith(("/analytics", "/activity", "/export/employees.csv", "/export/analytics.csv")) and user.role not in {"admin", "manager"}:
+            abort(403)
+        return None
+
+    @app.context_processor
+    def inject_account_context():
+        user = current_user()
+        unread = 0
+        if user is not None:
+            from app.models import Notification
+            unread = Notification.query.filter_by(user_id=user.id, is_read=False).count()
+        return {"current_account": user, "unread_notifications": unread}
 
     with app.app_context():
         db.create_all()
