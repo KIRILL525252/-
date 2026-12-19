@@ -27,10 +27,10 @@
 {% for shift in shifts %}<tr>
 <td>{{ shift.start_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.end_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.required_position.title }}</td>
 <td>{{ shift.employee.full_name if shift.employee else 'Не назначен' }}</td><td>{{ 'Назначена' if shift.employee_id else 'Открыта' }}</td>
-<td><div class="actions"><a class="button secondary" href="{{ url_for('main.edit_shift', shift_id=shift.id) }}">Изменить</a>
+<td>{% if current_account.role in ['admin','manager'] %}<div class="actions"><a class="button secondary" href="{{ url_for('main.edit_shift', shift_id=shift.id) }}">Изменить</a>
 {% if shift.employee_id %}<form class="inline" method="post" action="{{ url_for('main.unassign_shift', shift_id=shift.id) }}"><button class="secondary" type="submit">Снять назначение</button></form>
 {% else %}<form class="inline" method="post" action="{{ url_for('main.delete_shift', shift_id=shift.id) }}"><button class="danger" type="submit">Удалить</button></form>{% endif %}
-</div></td></tr>
+</div>{% else %}<span class="muted">Только просмотр</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="muted">Смены не найдены. Создайте смену или измените фильтр.</td></tr>{% endfor %}
 </tbody></table>
 </section>
