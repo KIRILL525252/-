@@ -61,6 +61,8 @@ def login_submit():
         return render_template("login.html"), 403
     session.clear()
     session["user_id"] = user.id
+    db.session.add(AuditLog(action="login", object_type="User", object_id=user.id, actor=user.username))
+    db.session.commit()
     flash("Вы успешно вошли в систему.", "success")
     return redirect(request.args.get("next") or url_for("main.index"))
 
@@ -101,6 +103,9 @@ def func_lower(column):
 @accounts.post("/logout")
 @role_required("admin", "manager", "employee")
 def logout():
+    user = current_user()
+    db.session.add(AuditLog(action="logout", object_type="User", object_id=user.id, actor=user.username))
+    db.session.commit()
     session.clear()
     flash("Вы вышли из учётной записи.", "success")
     return redirect(url_for("accounts.login"))
@@ -116,6 +121,7 @@ def profile():
             flash("Укажите корректное имя.", "error")
         else:
             user.full_name = full_name
+            db.session.add(AuditLog(action="profile_update", object_type="User", object_id=user.id, actor=user.username))
             db.session.commit()
             flash("Профиль обновлён.", "success")
             return redirect(url_for("accounts.profile"))
@@ -132,6 +138,7 @@ def change_password():
         else:
             try:
                 user.set_password(request.form.get("new_password", ""))
+                db.session.add(AuditLog(action="password_change", object_type="User", object_id=user.id, actor=user.username))
                 db.session.commit()
                 flash("Пароль изменён.", "success")
                 return redirect(url_for("accounts.profile"))
@@ -187,6 +194,8 @@ def admin_create_user():
                     raise ValueError("К этому сотруднику уже привязана учётная запись.")
                 user.employee_id = employee.id
             db.session.add(user)
+            db.session.flush()
+            db.session.add(AuditLog(action="account_create", object_type="User", object_id=user.id, actor=current_user().username))
             db.session.commit()
             flash("Учётная запись создана.", "success")
         except (ValueError, TypeError) as exc:
@@ -243,6 +252,8 @@ def admin_toggle_user(user_id):
         target.is_active = not target.is_active
         db.session.add(AuditLog(action="update", object_type="User", object_id=target.id,
             actor=current_user().username, after_values='{"is_active": %s}' % str(target.is_active).lower()))
+        db.session.commit()
+        db.session.add(AuditLog(action="account_unblock" if target.is_active else "account_block", object_type="User", object_id=target.id, actor=current_user().username))
         db.session.commit()
         flash("Учётная запись разблокирована." if target.is_active else "Учётная запись заблокирована.", "success")
     return redirect(url_for("accounts.admin_users"))
