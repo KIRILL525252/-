@@ -8,6 +8,8 @@ erDiagram
     AUDIT_LOG }o..o| EMPLOYEE : "фиксирует изменения"
     AUDIT_LOG }o..o| SHIFT : "фиксирует изменения"
     AUDIT_LOG }o..o| POSITION : "фиксирует изменения"
+    USER ||--o| EMPLOYEE : "связанная учётная запись"
+    USER ||--o{ NOTIFICATION : "получает уведомления"
     POSITION ||--o{ SHIFT : "требуемая должность"
     EMPLOYEE o|--o{ SHIFT : "назначен на"
     EMPLOYEE ||--o{ ABSENCE : "периоды отсутствия"
@@ -47,6 +49,25 @@ erDiagram
         date day_date
         varchar note
     }
+    USER {
+        int id PK
+        varchar username UK
+        varchar password_hash
+        varchar full_name
+        varchar role
+        boolean is_active
+        int employee_id FK
+        datetime created_at
+    }
+    NOTIFICATION {
+        int id PK
+        int user_id FK
+        varchar event_type
+        varchar title
+        varchar message
+        boolean is_read
+        datetime created_at
+    }
     AUDIT_LOG {\n        int id PK\n        datetime occurred_at\n        varchar action\n        varchar object_type\n        int object_id\n        varchar result\n        varchar actor\n        text before_values\n        text after_values\n    }\n    WORK_LIMIT {
         int id PK
         int employee_id FK "NULL means global default"
@@ -62,3 +83,9 @@ erDiagram
 - Отсутствия и выходные принадлежат конкретному сотруднику.
 - WorkLimit с employee_id задает индивидуальный недельный лимит. Запись с employee_id = NULL задает общий лимит для сотрудников без индивидуальной настройки. Если общей записи нет, применяется 40 часов.
 - Для каждой области лимита допускается одна запись на неделю: уникальные частичные индексы разделяют индивидуальные и общие настройки.
+
+## Учётные записи и уведомления
+- Роли: admin, manager, employee. Допустимые значения ограничены CHECK.
+- users.employee_id — необязательная уникальная связь с сотрудником для персонализации смен.
+- notifications.user_id ограничивает уведомления владельцем; удаление пользователя удаляет его уведомления.
+- Пароль хранится в виде стойкого хеша password_hash, не в открытом виде.
