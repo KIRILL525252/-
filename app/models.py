@@ -182,3 +182,45 @@ class WorkLimit(db.Model):
         if period_type != "week":
             raise ValueError("В проекте поддерживается недельный лимит.")
         self.max_hours, self.employee_id, self.period_type = float(max_hours), employee_id, period_type
+
+
+class User(db.Model):
+    """Application account with a role and an optional linked employee."""
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('admin', 'manager', 'employee')", name="ck_user_role"),
+        CheckConstraint("length(trim(username)) BETWEEN 3 AND 80", name="ck_user_username_length"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), nullable=False, unique=True, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    full_name = db.Column(db.String(150), nullable=False, default="")
+    role = db.Column(db.String(20), nullable=False, default="employee", server_default="employee")
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    employee_id = db.Column(db.Integer, db.ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, unique=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    employee = db.relationship("Employee")
+    notifications = db.relationship("Notification", back_populates="user", cascade="all, delete-orphan")
+
+    def set_password(self, password):
+        from werkzeug.security import generate_password_hash
+        if not isinstance(password, str) or len(password) < 8:
+            raise ValueError("Пароль должен содержать не менее 8 символов.")
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        from werkzeug.security import check_password_hash
+        return check_password_hash(self.password_hash, password or "")
+
+
+class Notification(db.Model):
+    __tablename__ = "notifications"
+    __table_args__ = (CheckConstraint("length(title) BETWEEN 1 AND 160", name="ck_notification_title"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_type = db.Column(db.String(40), nullable=False, index=True)
+    title = db.Column(db.String(160), nullable=False)
+    message = db.Column(db.String(500), nullable=False, default="")
+    is_read = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false(), index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    user = db.relationship("User", back_populates="notifications")
