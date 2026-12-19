@@ -37,7 +37,10 @@ def create_app(test_config=None):
             abort(403)
         if path.startswith(("/employees", "/positions")) and user.role not in {"admin", "manager"}:
             abort(403)
-        if path.startswith("/shifts") and request.method != "GET" and user.role not in {"admin", "manager"}:
+        if path.startswith("/shifts") and user.role == "employee":
+            if request.method != "GET" or path != "/shifts":
+                abort(403)
+        if path.startswith(("/schedule", "/positions")) and user.role not in {"admin", "manager"}:
             abort(403)
         if path.startswith(("/analytics", "/activity", "/export/employees.csv", "/export/analytics.csv")) and user.role not in {"admin", "manager"}:
             abort(403)
