@@ -233,7 +233,8 @@ def test_role_and_notifications_survive_app_restart(tmp_path):
         db.session.add(Notification(user_id=user.id, event_type="role_changed",
                                     title="Роль обновлена", message="Руководитель"))
         db.session.commit()
-    db.session.remove()
+    with first_app.app_context():
+        db.session.remove()
     second_app = create_app({"TESTING": True, "AUTH_REQUIRED": True, "SECRET_KEY": "x",
                              "SQLALCHEMY_DATABASE_URI": uri})
     with second_app.app_context():
