@@ -166,6 +166,35 @@ def read_notification(notification_id):
     return redirect(url_for("accounts.notifications"))
 
 
+@accounts.route("/admin/users/create", methods=["POST"])
+@role_required("admin")
+def admin_create_user():
+    username = request.form.get("username", "").strip().lower()
+    full_name = request.form.get("full_name", "").strip()
+    role = request.form.get("role", "employee")
+    employee_value = request.form.get("employee_id", "")
+    if len(username) < 3 or len(username) > 80 or User.query.filter_by(username=username).first():
+        flash("Логин должен быть уникальным и содержать от 3 до 80 символов.", "error")
+    elif not full_name or len(full_name) > 150 or role not in {"admin", "manager", "employee"}:
+        flash("Проверьте ФИО и роль пользователя.", "error")
+    else:
+        user = User(username=username, full_name=full_name, role=role)
+        try:
+            user.set_password(request.form.get("password", ""))
+            if employee_value:
+                employee = Employee.query.get_or_404(int(employee_value))
+                if User.query.filter_by(employee_id=employee.id).first():
+                    raise ValueError("К этому сотруднику уже привязана учётная запись.")
+                user.employee_id = employee.id
+            db.session.add(user)
+            db.session.commit()
+            flash("Учётная запись создана.", "success")
+        except (ValueError, TypeError) as exc:
+            db.session.rollback()
+            flash(str(exc), "error")
+    return redirect(url_for("accounts.admin_users"))
+
+
 @accounts.get("/admin/users")
 @role_required("admin")
 def admin_users():
@@ -177,7 +206,7 @@ def admin_users():
     users = query.order_by(User.username.asc()).all()
     stats = {"total": User.query.count(), "active": User.query.filter_by(is_active=True).count(),
              "blocked": User.query.filter_by(is_active=False).count()}
-    return render_template("admin_users.html", users=users, stats=stats, term=term)
+    return render_template("admin_users.html", users=users, stats=stats, term=term, employees=Employee.query.filter_by(is_active=True).all())
 
 
 @accounts.post("/admin/users/<int:user_id>/role")
