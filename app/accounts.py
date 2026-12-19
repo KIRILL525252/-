@@ -45,7 +45,7 @@ def notify_users(event_type, title, message, users=None, roles=None):
 def login():
     if current_user():
         return redirect(url_for("main.index"))
-    return render_template("login.html")
+    return render_template("login.html", bootstrap=User.query.count() == 0)
 
 
 @accounts.post("/login")
@@ -55,10 +55,10 @@ def login_submit():
     user = User.query.filter_by(username=username).first()
     if user is None or not user.check_password(password):
         flash("Неверный логин или пароль.", "error")
-        return render_template("login.html"), 401
+        return render_template("login.html", bootstrap=User.query.count() == 0), 401
     if not user.is_active:
         flash("Эта учётная запись заблокирована. Обратитесь к администратору.", "error")
-        return render_template("login.html"), 403
+        return render_template("login.html", bootstrap=User.query.count() == 0), 403
     session.clear()
     session["user_id"] = user.id
     db.session.add(AuditLog(action="login", object_type="User", object_id=user.id, actor=user.username))
