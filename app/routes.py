@@ -3,7 +3,8 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy import or_
 
 from app.extensions import db
-from app.models import Employee, Position, Shift
+from app.models import Employee, Position, Shift, User
+from app.accounts import current_user, notify_users
 from app.services.employees import EmployeeService
 from app.services.schedules import ScheduleService
 from app.services.scheduler import SchedulerService
@@ -31,7 +32,12 @@ def _datetime_field(value: str, field_name: str) -> datetime:
 @main.get("/")
 def index():
     employees = EmployeeService(db.session).search_employees(active_only=True)
-    shifts = ScheduleService(db.session).list_shifts()
+    user = current_user()
+    if user and user.role == "employee":
+        employees = [user.employee] if user.employee else []
+        shifts = Shift.query.filter_by(employee_id=user.employee_id).order_by(Shift.start_at.asc()).all() if user.employee_id else []
+    else:
+        shifts = ScheduleService(db.session).list_shifts()
     return render_template("dashboard.html", employees=employees, shifts=shifts)
 
 
@@ -130,7 +136,9 @@ def shifts():
             start_at = _datetime_field(request.form.get("start_at"), "Начало смены")
             end_at = _datetime_field(request.form.get("end_at"), "Окончание смены")
             position_id = _positive_int(request.form.get("required_position_id"), "Должность")
-            schedule_service.create_shift(start_at, end_at, position_id)
+            created = schedule_service.create_shift(start_at, end_at, position_id)
+            notify_users("shift_created", "Создана новая смена", f"Смена #{created.id} запланирована на {created.start_at:%d.%m.%Y %H:%M}.", roles=["admin", "manager"])
+            db.session.commit()
             flash("Смена создана и сохранена в базе данных.", "success")
             return redirect(url_for("main.shifts"))
         except (ValueError, LookupError) as exc:
@@ -164,6 +172,9 @@ def shifts():
             flash("Некорректная дата окончания фильтра.", "error")
     sort_column = {"end": Shift.end_at, "status": Shift.status, "position": Position.title}.get(request.args.get("sort"), Shift.start_at)
     shift_query = shift_query.order_by(sort_column.desc() if request.args.get("direction") == "desc" else sort_column.asc(), Shift.id.asc())
+    user = current_user()
+    if user and user.role == "employee":
+        shift_query = shift_query.filter(Shift.employee_id == user.employee_id) if user.employee_id else shift_query.filter(Shift.id == -1)
     shift_list = shift_query.all()
     return render_template(
         "shifts.html",
@@ -189,6 +200,7 @@ def edit_shift(shift_id):
             position_id = _positive_int(request.form.get("required_position_id"), "Должность")
             employee_value = request.form.get("employee_id", "")
             employee_id = _positive_int(employee_value, "Сотрудник") if employee_value else None
+            old_employee_id = shift.employee_id
             schedule_service.update_shift(
                 shift_id,
                 start_at=start_at,
@@ -196,6 +208,11 @@ def edit_shift(shift_id):
                 required_position_id=position_id,
                 employee_id=employee_id,
             )
+            if employee_id and employee_id != old_employee_id:
+                employee_user = User.query.filter_by(employee_id=employee_id, is_active=True).first()
+                if employee_user:
+                    notify_users("shift_assigned", "Вам назначена смена", f"Вам назначена смена #{shift_id}: {start_at:%d.%m.%Y %H:%M}.", users=[employee_user])
+            db.session.commit()
             flash("Смена обновлена. Бизнес-ограничения проверены повторно.", "success")
             return redirect(url_for("main.shifts"))
         return render_template(
@@ -233,6 +250,11 @@ def unassign_shift(shift_id):
 def auto_assign():
     try:
         result = SchedulerService(db.session).auto_assign()
+        for shift_id, employee_id in result.assigned:
+            employee_user = User.query.filter_by(employee_id=employee_id, is_active=True).first()
+            if employee_user:
+                notify_users("shift_assigned", "Вам назначена смена", f"Вам назначена смена #{shift_id}.", users=[employee_user])
+        db.session.commit()
         flash(f"Автоматически назначено смен: {len(result.assigned)}.", "success")
         for shift_id, reason in result.unfilled:
             flash(f"Смена #{shift_id} не назначена: {reason}", "warning")
