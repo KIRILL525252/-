@@ -32,6 +32,7 @@ def create_app(test_config=None):
             session.clear()
             return redirect(url_for("accounts.login"))
         g.current_user = user
+        db.session.info['audit_actor'] = user.username
         path = request.path
         if path.startswith("/admin/") and user.role != "admin":
             abort(403)
