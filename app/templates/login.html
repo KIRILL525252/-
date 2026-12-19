@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block title %}Вход{% endblock %}{% block content %}
+<section class="panel" style="max-width:480px;margin:auto"><h1>Вход в систему</h1><form method="post">
+<label>Логин</label><input name="username" autocomplete="username" required>
+<label>Пароль</label><input type="password" name="password" autocomplete="current-password" required>
+<p><button type="submit">Войти</button></p></form><p><a href="{{ url_for('accounts.register') }}">Создать первую учётную запись администратора</a></p></section>{% endblock %}
