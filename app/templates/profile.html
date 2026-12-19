@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Мой профиль{% endblock %}{% block content %}
+<h1>Мой профиль</h1><section class="panel" style="max-width:600px"><p>Логин: <strong>{{ user.username }}</strong></p><p>Роль: {{ {'admin':'Администратор','manager':'Руководитель','employee':'Сотрудник'}[user.role] }}</p>
+<form method="post"><label>ФИО</label><input name="full_name" value="{{ user.full_name }}" maxlength="150" required><button>Сохранить профиль</button></form>
+<p><a class="button secondary" href="{{ url_for('accounts.change_password') }}">Изменить пароль</a></p></section>{% endblock %}
