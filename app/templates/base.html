@@ -31,7 +31,18 @@
 <body>
 <header><div class="wrap">
   <strong>Планировщик рабочего графика</strong>
-  <nav><a href="{{ url_for('main.index') }}">Главная</a><a href="{{ url_for('main.employees') }}">Сотрудники</a><a href="{{ url_for('main.shifts') }}">Рабочие смены</a><a href="{{ url_for('insights.analytics_page') }}">Аналитика</a><a href="{{ url_for('insights.activity_page') }}">Журнал действий</a></nav>
+  <nav>
+  {% if current_account %}
+  <a href="{{ url_for('main.index') }}">Главная</a>
+  {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('main.employees') }}">Сотрудники</a>{% endif %}
+  <a href="{{ url_for('main.shifts') }}">Рабочие смены</a>
+  {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('insights.analytics_page') }}">Аналитика</a><a href="{{ url_for('insights.activity_page') }}">Журнал действий</a>{% endif %}
+  {% if current_account.role == 'admin' %}<a href="{{ url_for('accounts.admin_users') }}">Администрирование</a>{% endif %}
+  <a href="{{ url_for('accounts.notifications') }}">Уведомления ({{ unread_notifications }})</a>
+  <a href="{{ url_for('accounts.profile') }}">Профиль: {{ current_account.username }}</a>
+  <form method="post" action="{{ url_for('accounts.logout') }}" class="inline"><button class="secondary">Выйти</button></form>
+  {% else %}<a href="{{ url_for('accounts.login') }}">Вход</a>{% endif %}
+  </nav>
 </div></header>
 <main>
   {% with messages = get_flashed_messages(with_categories=true) %}
