@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}Регистрация{% endblock %}{% block content %}
+<section class="panel" style="max-width:520px"><h1>{% if bootstrap %}Первоначальная настройка{% else %}Создать учётную запись{% endif %}</h1>
+<p class="muted">{% if bootstrap %}Первая созданная учётная запись получит роль администратора.{% else %}Создавать дополнительные учётные записи может администратор.{% endif %}</p>
+<form method="post"><label>Логин</label><input name="username" minlength="3" maxlength="80" required><label>ФИО</label><input name="full_name" maxlength="150" required><label>Пароль (не менее 8 символов)</label><input type="password" name="password" minlength="8" required><button>Создать</button></form></section>{% endblock %}
