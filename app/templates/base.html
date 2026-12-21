@@ -38,11 +38,20 @@
     label { display:block; font-size:13px; font-weight:650; color:#465366; margin:12px 0 7px; }
     input,select,textarea { box-sizing:border-box; width:100%; min-height:42px; padding:10px 12px; border:1px solid #d5dce5; border-radius:8px; background:#fff; color:#202938; font:inherit; }
     input:focus,select:focus,textarea:focus { outline:3px solid rgba(67,115,180,.14); border-color:#6f94c2; }
-    button,.button { display:inline-flex; align-items:center; justify-content:center; min-height:40px; border:1px solid #24364d; border-radius:8px; background:#24364d; color:#fff; padding:9px 15px; font:600 13px inherit; text-decoration:none; cursor:pointer; white-space:normal; }
+    button,.button { display:inline-flex; align-items:center; justify-content:center; min-height:40px; border:1px solid #24364d; border-radius:8px; background:#24364d; color:#fff; padding:9px 15px; font:inherit; font-size:13px; font-weight:600; text-decoration:none; cursor:pointer; white-space:normal; }
     button:hover,.button:hover { background:#344b68; color:#fff; }
     button.secondary,.button.secondary { background:#fff; color:#34445a; border-color:#d3dbe5; }
     button.danger { background:#fff; color:#a02e37; border-color:#e4c5c8; }
-    .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    /* Consistent breathing room between controls on every page. */
+    form:not(.toolbar):not(.grid):not(.inline) { display:flex; flex-direction:column; align-items:flex-start; gap:12px; }
+    form.inline { display:inline-flex; }
+    .panel form label { margin:0 0 2px; }
+    .panel form input,.panel form select,.panel form textarea { margin:0; }
+    .table-wrap form { display:flex; flex-direction:column; align-items:flex-start; gap:10px; min-width:180px; }
+    .table-wrap form select { width:100%; }
+    .actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    .actions > form { margin:0; }
+    .actions button,.actions .button { margin:0; }
     .toolbar { display:flex; gap:14px; align-items:end; flex-wrap:wrap; }
     .toolbar > div { min-width:150px; flex:1; }
     .toolbar label { margin-top:0; }
