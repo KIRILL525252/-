@@ -136,13 +136,17 @@ def shifts():
             start_at = _datetime_field(request.form.get("start_at"), "Начало смены")
             end_at = _datetime_field(request.form.get("end_at"), "Окончание смены")
             position_id = _positive_int(request.form.get("required_position_id"), "Должность")
-            created = schedule_service.create_shift(start_at, end_at, position_id)
+            created = schedule_service.create_shift(start_at, end_at, position_id, commit=False)
             notify_users("shift_created", "Создана новая смена", f"Смена #{created.id} запланирована на {created.start_at:%d.%m.%Y %H:%M}.", roles=["admin", "manager"])
             db.session.commit()
             flash("Смена создана и сохранена в базе данных.", "success")
             return redirect(url_for("main.shifts"))
         except (ValueError, LookupError) as exc:
+            db.session.rollback()
             flash(str(exc), "error")
+        except Exception:
+            db.session.rollback()
+            raise
 
     status_filter = request.args.get("status", "")
     position_filter = request.args.get("position_id", type=int)
