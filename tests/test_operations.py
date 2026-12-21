@@ -70,3 +70,38 @@ def test_create_and_restore_sqlite_backup(tmp_path):
         db.session.remove()
         assert Position.query.filter_by(title="Before backup").count() == 1
         assert Position.query.filter_by(title="After backup").count() == 0
+
+
+def test_bulk_archive_rejects_employee_with_assigned_shift(app):
+    from datetime import datetime, timedelta
+    from app.models import Shift
+    with app.app_context():
+        position = Position("Кассир")
+        db.session.add(position)
+        db.session.flush()
+        employee = Employee("Assigned Worker", position.id, "assigned@example.test")
+        db.session.add(employee)
+        db.session.flush()
+        start = datetime(2026, 12, 22, 9)
+        shift = Shift(start, start + timedelta(hours=4), position.id)
+        shift.employee_id = employee.id
+        shift.status = "assigned"
+        db.session.add(shift)
+        db.session.commit()
+        employee_id = employee.id
+    client = _logged_client(app)
+    response = client.post("/bulk", data={"kind": "archive_employees", "ids": [str(employee_id)]})
+    assert response.status_code == 200
+    with app.app_context():
+        assert db.session.get(Employee, employee_id).is_active is True
+
+
+def test_employee_role_cannot_run_bulk_operation(app):
+    with app.app_context():
+        user = User(username="worker", full_name="Worker", role="employee")
+        user.set_password("StrongPass123")
+        db.session.add(user)
+        db.session.commit()
+    client = app.test_client()
+    client.post("/login", data={"username": "worker", "password": "StrongPass123"})
+    assert client.get("/bulk").status_code == 403
