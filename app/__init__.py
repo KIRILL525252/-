@@ -14,10 +14,12 @@ def create_app(test_config=None):
     from app.routes import main
     from app.insights import insights
     from app.accounts import accounts, current_user
+    from app.operations import operations
     from flask import abort, redirect, request, session, url_for, g
     app.register_blueprint(main)
     app.register_blueprint(insights)
     app.register_blueprint(accounts)
+    app.register_blueprint(operations)
 
     @app.before_request
     def enforce_access():
