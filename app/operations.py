@@ -112,12 +112,11 @@ def bulk_operations():
                     raise ValueError("Неизвестная массовая операция.")
                 db.session.add(AuditLog(action="bulk_" + kind, object_type=object_type,
                                         object_id=object_id, actor=current_user().username))
+                db.session.commit()
                 success.append(object_id)
-                db.session.flush()
             except (ValueError, LookupError, RuntimeError) as exc:
                 db.session.rollback()
                 failures.append({"id": object_id, "reason": str(exc)})
-        db.session.commit()
         return render_template("bulk_result.html", success=success, failures=failures)
     employees = Employee.query.filter_by(is_active=True).order_by(Employee.full_name).all()
     shifts = Shift.query.filter_by(status="assigned").order_by(Shift.start_at).all()
