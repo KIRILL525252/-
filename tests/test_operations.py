@@ -105,3 +105,18 @@ def test_employee_role_cannot_run_bulk_operation(app):
     client = app.test_client()
     client.post("/login", data={"username": "worker", "password": "StrongPass123"})
     assert client.get("/bulk").status_code == 403
+
+
+def test_import_preview_exposes_downloadable_error_report(app):
+    import io
+    with app.app_context():
+        db.session.add(Position("Кассир"))
+        db.session.commit()
+    client = _logged_client(app)
+    response = client.post("/import/employees", data={
+        "file": (io.BytesIO("full_name,position,email\n,Кассир,bad@example.test\n".encode()), "bad.csv")
+    }, content_type="multipart/form-data")
+    assert response.status_code == 200
+    report = client.get("/import/employees/errors.csv")
+    assert report.status_code == 200
+    assert b"Строка" in report.data and b"2" in report.data
