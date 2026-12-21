@@ -224,3 +224,13 @@ class Notification(db.Model):
     is_read = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false(), index=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     user = db.relationship("User", back_populates="notifications")
+
+
+class ImportBatch(db.Model):
+    """Fingerprint of a successfully imported source file."""
+    __tablename__ = "import_batches"
+    id = db.Column(db.Integer, primary_key=True)
+    file_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    imported_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    record_count = db.Column(db.Integer, nullable=False, default=0)
