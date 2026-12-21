@@ -31,7 +31,7 @@ def test_shift_csv_export_is_utf8_and_respects_search_filters(app, sample_data):
     assert response.status_code == 200
     assert response.data.startswith(b"\xef\xbb\xbf")
     assert "Должность".encode("utf-8") in response.data
-    assert response.data.count(b"\n") == 3
+    assert response.data.count(bytes([10])) == 3
 
 
 def test_activity_log_persists_employee_creation_and_filters(app, sample_data):
