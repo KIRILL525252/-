@@ -15,6 +15,7 @@ from app.accounts import role_required, current_user
 from app.audit import AuditLog
 from app.importing import read_import_file, preview_employees, import_employees, hash_file
 from app.models import Employee, Shift
+from app.services.employees import EmployeeService
 from app.services.schedules import ScheduleService
 
 operations = Blueprint("operations", __name__)
@@ -93,12 +94,7 @@ def bulk_operations():
         for object_id in ids:
             try:
                 if kind == "archive_employees":
-                    employee = db.session.get(Employee, object_id)
-                    if employee is None:
-                        raise LookupError("Сотрудник не найден.")
-                    if not employee.is_active:
-                        raise ValueError("Сотрудник уже в архиве.")
-                    employee.is_active = False
+                    EmployeeService(db.session).deactivate_employee(object_id)
                     object_type = "Employee"
                 elif kind == "unassign_shifts":
                     shift = db.session.get(Shift, object_id)
@@ -181,6 +177,23 @@ def restore_backup(name):
     if not source.is_file() or source.stat().st_size == 0:
         abort(404)
     url = _database_url()
+    # Validate the selected backup before replacing live data.
+    try:
+        if url.startswith("sqlite:///"):
+            import sqlite3
+            check = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+            try:
+                integrity = check.execute("PRAGMA integrity_check").fetchone()[0]
+                if integrity != "ok":
+                    raise ValueError("Файл SQLite не прошёл проверку целостности.")
+            finally:
+                check.close()
+        elif url.startswith("postgresql"):
+            subprocess.run(["pg_restore", "--list", str(source)], check=True,
+                           capture_output=True, text=True)
+    except Exception as exc:
+        flash(f"Файл резервной копии повреждён или имеет неверный формат: {exc}", "error")
+        return redirect(url_for("operations.backups"))
     safety = _backup_dir() / f"before_restore_{datetime.now():%Y%m%d_%H%M%S}.dump"
     try:
         # Create a safety copy before touching the selected backup.
