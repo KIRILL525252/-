@@ -1,4 +1,6 @@
 """Import, bulk employee/shift operations and database backup administration."""
+import csv
+import io
 import json
 import os
 import shutil
@@ -7,7 +9,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for, send_from_directory
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for, send_file
 from sqlalchemy import text
 
 from app.extensions import db
@@ -81,6 +83,29 @@ def confirm_employee_import():
         return redirect(url_for("operations.employee_import"))
     finally:
         path.unlink(missing_ok=True)
+
+
+@operations.get("/import/employees/errors.csv")
+@role_required("admin", "manager")
+def employee_import_errors():
+    token = session.get("pending_import")
+    if not token:
+        abort(404)
+    path = Path(current_app.instance_path) / "pending_imports" / f"{token}.json"
+    if not path.is_file():
+        abort(404)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    preview = preview_employees(payload["rows"])
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(["Строка", "ФИО", "Должность", "Email", "Причина отказа"])
+    for item in preview:
+        if item["errors"]:
+            writer.writerow([item["row"], item["full_name"], item["position"],
+                             item["email"], "; ".join(item["errors"])])
+    return send_file(io.BytesIO(output.getvalue().encode("utf-8-sig")),
+                     mimetype="text/csv", as_attachment=True,
+                     download_name="import_errors.csv")
 
 
 @operations.route("/bulk", methods=["GET", "POST"])
