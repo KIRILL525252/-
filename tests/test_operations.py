@@ -119,4 +119,4 @@ def test_import_preview_exposes_downloadable_error_report(app):
     assert response.status_code == 200
     report = client.get("/import/employees/errors.csv")
     assert report.status_code == 200
-    assert b"Строка" in report.data and b"2" in report.data
+    assert "Строка".encode("utf-8") in report.data and b"2" in report.data
