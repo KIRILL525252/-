@@ -79,7 +79,7 @@ def preview_employees(rows):
     return result
 
 
-def import_employees(rows, file_hash, actor):
+def import_employees(rows, file_hash, actor, filename="employee-import"):
     from app.models import ImportBatch
     existing = ImportBatch.query.filter_by(file_hash=file_hash).first()
     if existing:
@@ -95,7 +95,7 @@ def import_employees(rows, file_hash, actor):
             db.session.add(employee)
             created.append(employee)
         db.session.flush()
-        db.session.add(ImportBatch(file_hash=file_hash, filename="employee-import",
+        db.session.add(ImportBatch(file_hash=file_hash, filename=filename,
                                    imported_at=datetime.utcnow(), record_count=len(created)))
         db.session.add(AuditLog(action="import", object_type="Employee", object_id=None,
                                 actor=actor, result="success",
