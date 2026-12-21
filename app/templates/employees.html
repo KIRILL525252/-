@@ -1,40 +1,40 @@
 {% extends "base.html" %}
 {% block title %}Сотрудники - Планировщик{% endblock %}
 {% block content %}
-<h1>Сотрудники</h1>
-<div class="grid">
-<section class="panel">
-  <h2>Добавить сотрудника</h2>
-  <form method="post">
-    <label>ФИО</label><input name="full_name" maxlength="150" required>
-    <label>Должность</label><select name="position_id" required><option value="">Выберите должность</option>{% for p in positions %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}</select>
-    <label>Email (необязательно)</label><input type="email" name="email" maxlength="254">
-    <p><button type="submit">Сохранить сотрудника</button></p>
-  </form>
-</section>
-<section class="panel">
-  <h2>Добавить должность</h2>
-  <form method="post" action="{{ url_for('main.add_position') }}">
-    <label>Название</label><input name="title" maxlength="100" required>
-    <label>Описание</label><input name="description" maxlength="500">
-    <p><button type="submit">Добавить должность</button></p>
-  </form>
-</section>
+<h1>Сотрудники и должности</h1>
+<p class="page-intro">Ведите список персонала и должностей. Данные используются при создании и автоматическом распределении смен.</p>
+<div class="content-layout">
+  <div>
+    <section class="panel">
+      <div class="section-head"><h2>Список сотрудников</h2><span class="muted">Найдено: {{ result_count }}</span></div>
+      <form method="get" class="grid">
+        <div><label>Поиск</label><input name="q" value="{{ query }}" placeholder="ФИО, email или должность"></div>
+        <div><label>Должность</label><select name="position_id"><option value="">Все должности</option>{% for p in positions %}<option value="{{ p.id }}" {% if position_filter == p.id %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></div>
+        <div><label>Сортировка</label><select name="sort"><option value="name">По ФИО</option><option value="position">По должности</option><option value="email">По email</option></select></div>
+        <div><label>Порядок</label><select name="direction"><option value="asc">По возрастанию</option><option value="desc">По убыванию</option></select></div>
+        <div><label><input style="width:auto;min-height:auto" type="checkbox" name="show_archived" value="1" {% if show_archived %}checked{% endif %}> Показывать архивных</label></div>
+        <div class="actions" style="align-self:end"><button type="submit">Применить</button><a class="button secondary" href="{{ url_for('main.employees') }}">Сбросить</a></div>
+      </form>
+      <p><a href="/export/employees.csv?q={{ query|urlencode }}&position_id={{ position_filter or '' }}&show_archived={{ 1 if show_archived else 0 }}">Экспортировать список CSV</a></p>
+      <div class="table-wrap"><table><thead><tr><th>ФИО</th><th>Должность</th><th>Email</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+      {% for employee in employees %}<tr><td>{{ employee.full_name }}</td><td>{{ employee.position.title }}</td><td>{{ employee.email or '—' }}</td><td><span class="badge">{{ 'Активен' if employee.is_active else 'В архиве' }}</span></td><td><div class="actions"><a class="button secondary" href="{{ url_for('main.edit_employee', employee_id=employee.id) }}">Изменить</a>{% if employee.is_active %}<form class="inline" method="post" action="{{ url_for('main.archive_employee', employee_id=employee.id) }}"><button class="danger" type="submit">В архив</button></form>{% endif %}</div></td></tr>
+      {% else %}<tr><td colspan="5" class="empty">Сотрудники не найдены.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+  <aside>
+    <section class="panel side-panel"><h2>Добавить сотрудника</h2>
+      <form method="post"><label>ФИО</label><input name="full_name" maxlength="150" required placeholder="Например, Анна Смирнова">
+      <label>Должность</label><select name="position_id" required><option value="">Выберите должность</option>{% for p in positions %}<option value="{{ p.id }}">{{ p.title }}</option>{% endfor %}</select>
+      <label>Email (необязательно)</label><input type="email" name="email" maxlength="254" placeholder="name@example.com">
+      <p><button type="submit">Добавить сотрудника</button></p></form>
+    </section>
+    <section class="panel"><h2>Добавить должность</h2><form method="post" action="{{ url_for('main.add_position') }}">
+      <label>Название</label><input name="title" maxlength="100" required placeholder="Например, Оператор">
+      <label>Описание</label><input name="description" maxlength="500" placeholder="Кратко об обязанностях">
+      <p><button type="submit">Добавить должность</button></p>
+    </form></section>
+    <div class="help">Подсказка: сначала добавьте должности, затем сотрудников. После этого можно создавать смены и запускать автоматическое распределение.</div>
+  </aside>
 </div>
-<section class="panel">
-<h2>Список сотрудников</h2>
-<form method="get" class="toolbar">
-  <div><label>Поиск по ФИО, email или должности</label><input name="q" value="{{ query }}"></div>
-  <div><label>Должность</label><select name="position_id"><option value="">Все должности</option>{% for p in positions %}<option value="{{ p.id }}" {% if position_filter == p.id %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></div>
-  <div><label><input style="width:auto" type="checkbox" name="show_archived" value="1" {% if show_archived %}checked{% endif %}> Показать архивных</label></div>
-  <div><label>Сортировка</label><select name="sort"><option value="name">ФИО</option><option value="position">Должность</option><option value="email">Email</option></select></div><div><label>Порядок</label><select name="direction"><option value="asc">По возрастанию</option><option value="desc">По убыванию</option></select></div><div><button type="submit">Применить фильтр</button> <a class="button secondary" href="/employees">Сбросить</a></div>
-</form>
-<p class="muted">Найдено записей: {{ result_count }}</p><p><a class="button secondary" href="/export/employees.csv?q={{ query|urlencode }}&position_id={{ position_filter or 0 }}&show_archived={{ 1 if show_archived else 0 }}">Экспорт результата CSV</a></p><table><thead><tr><th>ФИО</th><th>Должность</th><th>Email</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
-{% for employee in employees %}<tr>
-<td>{{ employee.full_name }}</td><td>{{ employee.position.title }}</td><td>{{ employee.email or '—' }}</td><td>{{ 'Активен' if employee.is_active else 'В архиве' }}</td>
-<td><div class="actions"><a class="button secondary" href="{{ url_for('main.edit_employee', employee_id=employee.id) }}">Изменить</a>
-{% if employee.is_active %}<form class="inline" method="post" action="{{ url_for('main.archive_employee', employee_id=employee.id) }}"><button class="danger" type="submit">В архив</button></form>{% endif %}</div></td>
-</tr>{% else %}<tr><td colspan="5" class="muted">Сотрудники не найдены. Измените фильтр или добавьте сотрудника.</td></tr>{% endfor %}
-</tbody></table>
-</section>
 {% endblock %}
