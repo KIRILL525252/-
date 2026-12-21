@@ -51,10 +51,12 @@ def _filtered_shifts(args):
         query = query.filter(or_(Position.title.ilike(pattern), Employee.full_name.ilike(pattern)))
     if args.get("status") in {"open", "assigned"}:
         query = query.filter(Shift.status == args["status"])
-    if args.get("position_id", "").isdigit():
-        query = query.filter(Shift.required_position_id == int(args["position_id"]))
-    if args.get("employee_id", "").isdigit():
-        query = query.filter(Shift.employee_id == int(args["employee_id"]))
+    position_value = (args.get("position_id") or "").strip()
+    employee_value = (args.get("employee_id") or "").strip()
+    if position_value.isdigit() and int(position_value) > 0:
+        query = query.filter(Shift.required_position_id == int(position_value))
+    if employee_value.isdigit() and int(employee_value) > 0:
+        query = query.filter(Shift.employee_id == int(employee_value))
     if args.get("date_from"):
         try: query = query.filter(Shift.start_at >= datetime.combine(date.fromisoformat(args["date_from"]), time.min))
         except ValueError: pass
@@ -69,17 +71,16 @@ def _filtered_shifts(args):
     return query
 
 
-@insights.get("/analytics")
-def analytics_page():
-    start, end = _period()
-    lower, upper = datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min)
+def _analytics_data(start, end):
+    """Single source of truth for on-screen analytics and CSV export."""
+    lower = datetime.combine(start, time.min)
+    upper = datetime.combine(end + timedelta(days=1), time.min)
     shifts = Shift.query.filter(Shift.start_at < upper, Shift.end_at > lower).all()
     employees_active = Employee.query.filter_by(is_active=True).count()
     assigned = sum(1 for item in shifts if item.employee_id is not None)
-    open_count = len(shifts) - assigned
     total_hours = sum(_hours_in_period(item, lower, upper) for item in shifts)
-    assigned_hours = sum(_hours_in_period(item, lower, upper) for item in shifts if item.employee_id is not None)
-    average = total_hours / len(shifts) if shifts else 0
+    assigned_hours = sum(_hours_in_period(item, lower, upper)
+                         for item in shifts if item.employee_id is not None)
     grouped = {}
     for item in shifts:
         name = item.required_position.title
@@ -88,11 +89,21 @@ def analytics_page():
         row["hours"] += _hours_in_period(item, lower, upper)
         row["assigned"] += int(item.employee_id is not None)
     categories = [{"name": key, **value} for key, value in sorted(grouped.items())]
+    metrics = {
+        "employees_active": employees_active, "total": len(shifts),
+        "assigned": assigned, "open": len(shifts) - assigned,
+        "hours": round(total_hours, 2), "assigned_hours": round(assigned_hours, 2),
+        "average": round(total_hours / len(shifts), 2) if shifts else 0,
+    }
+    return metrics, categories
+
+
+@insights.get("/analytics")
+def analytics_page():
+    start, end = _period()
+    metrics, categories = _analytics_data(start, end)
     return render_template("analytics.html", start=start, end=end,
-        metrics={"employees_active": employees_active, "total": len(shifts), "assigned": assigned,
-                 "open": open_count, "hours": round(total_hours, 2), "assigned_hours": round(assigned_hours, 2),
-                 "average": round(average, 2)},
-        categories=categories,
+        metrics=metrics, categories=categories,
         chart_labels=json.dumps([x["name"] for x in categories], ensure_ascii=False),
         chart_counts=json.dumps([x["count"] for x in categories]),
         chart_hours=json.dumps([round(x["hours"], 2) for x in categories]))
@@ -150,15 +161,8 @@ def export_employees():
 @insights.get("/export/analytics.csv")
 def export_analytics():
     start, end = _period()
-    lower, upper = datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min)
-    shifts = Shift.query.filter(Shift.start_at >= lower, Shift.start_at < upper).all()
-    grouped = {}
-    for item in shifts:
-        name = item.required_position.title
-        row = grouped.setdefault(name, [0, 0.0, 0])
-        row[0] += 1
-        row[1] += _hours_in_period(item, lower, upper)
-        row[2] += int(item.employee_id is not None)
-    rows = [[name, values[0], round(values[1], 2), values[2], values[0]-values[2]]
-            for name, values in sorted(grouped.items())]
+    metrics, categories = _analytics_data(start, end)
+    rows = [[item["name"], item["count"], round(item["hours"], 2),
+             item["assigned"], item["count"] - item["assigned"]]
+            for item in categories]
     return _csv_response("analitika.csv", ["Должность", "Количество смен", "Часы", "Назначено", "Открыто"], rows)
