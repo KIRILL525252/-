@@ -184,6 +184,7 @@ def shifts():
         "shifts.html",
         shifts=shift_list,
         positions=employee_service.list_positions(),
+        employees=employee_service.search_employees(active_only=True),
         status_filter=status_filter,
         position_filter=position_filter,
         employee_filter=employee_filter,
