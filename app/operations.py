@@ -72,7 +72,7 @@ def confirm_employee_import():
         abort(400)
     payload = json.loads(path.read_text(encoding="utf-8"))
     try:
-        result = import_employees(payload["rows"], payload["hash"], current_user().username)
+        result = import_employees(payload["rows"], payload["hash"], current_user().username, payload["filename"])
         if result["rejected"]:
             flash(f"Импорт отменён: отклонено строк {result['rejected']}. Исправьте ошибки в файле.", "error")
             return render_template("import_result.html", result=result)
