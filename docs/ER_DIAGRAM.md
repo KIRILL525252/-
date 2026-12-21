@@ -10,6 +10,7 @@ erDiagram
     AUDIT_LOG }o..o| POSITION : "фиксирует изменения"
     USER ||--o| EMPLOYEE : "связанная учётная запись"
     USER ||--o{ NOTIFICATION : "получает уведомления"
+    IMPORT_BATCH {\n        int id PK\n        varchar file_hash UK\n        varchar filename\n        datetime imported_at\n        int record_count\n    }
     POSITION ||--o{ SHIFT : "требуемая должность"
     EMPLOYEE o|--o{ SHIFT : "назначен на"
     EMPLOYEE ||--o{ ABSENCE : "периоды отсутствия"
@@ -88,4 +89,4 @@ erDiagram
 - Роли: admin, manager, employee. Допустимые значения ограничены CHECK.
 - users.employee_id — необязательная уникальная связь с сотрудником для персонализации смен.
 - notifications.user_id ограничивает уведомления владельцем; удаление пользователя удаляет его уведомления.
-- Пароль хранится в виде стойкого хеша password_hash, не в открытом виде.
+- Пароль хранится в виде стойкого хеша password_hash, не в открытом виде.\n- ImportBatch хранит SHA-256 успешно импортированного файла; запись не имеет внешних связей и обеспечивает идемпотентность повторной загрузки.
