@@ -1,17 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Главная - Планировщик{% endblock %}
 {% block content %}
-<h1>Планировщик рабочего графика</h1>
-<p class="muted">Управление сотрудниками и сменами. Все изменения сохраняются в подключенной базе данных.</p>
-<div class="grid">
-  <section class="panel"><h2>{{ employees|length }}</h2><p>Активных сотрудников</p><a class="button" href="{{ url_for('main.employees') }}">Управление сотрудниками</a></section>
-  <section class="panel"><h2>{{ shifts|length }}</h2><p>Всего смен в графике</p><a class="button" href="{{ url_for('main.shifts') }}">Управление сменами</a></section>
+<h1>Рабочий график</h1>
+<p class="page-intro">Обзор сотрудников и ближайших смен. Используйте быстрые действия справа, чтобы перейти к нужному разделу.</p>
+<div class="content-layout">
+  <div>
+    <div class="grid">
+      <section class="panel"><p class="stat">{{ employees|length }}</p><p class="muted">Активных сотрудников</p><a class="button secondary" href="{{ url_for('main.employees') }}">Открыть сотрудников</a></section>
+      <section class="panel"><p class="stat">{{ shifts|length }}</p><p class="muted">Смен в графике</p><a class="button secondary" href="{{ url_for('main.shifts') }}">Открыть график</a></section>
+    </div>
+    <section class="panel">
+      <div class="section-head"><h2>Ближайшие смены</h2><a href="{{ url_for('main.shifts') }}">Весь график →</a></div>
+      <div class="table-wrap"><table><thead><tr><th>Дата и время</th><th>Должность</th><th>Сотрудник</th><th>Статус</th></tr></thead><tbody>
+      {% for shift in shifts[:8] %}<tr><td>{{ shift.start_at.strftime('%d.%m.%Y %H:%M') }} – {{ shift.end_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.required_position.title }}</td><td>{{ shift.employee.full_name if shift.employee else 'Не назначен' }}</td><td><span class="badge">{{ 'Назначена' if shift.employee_id else 'Открыта' }}</span></td></tr>
+      {% else %}<tr><td colspan="4" class="empty">Смен пока нет. Создайте первую смену в разделе «Рабочие смены».</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+  </div>
+  <aside>
+    <section class="panel side-panel">
+      <h2>Быстрые действия</h2>
+      <div class="side-links">
+        {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('main.employees') }}">＋ Добавить сотрудника</a>{% endif %}
+        <a href="{{ url_for('main.shifts') }}">＋ Создать рабочую смену</a>
+        {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('insights.analytics_page') }}">Посмотреть аналитику</a>{% endif %}
+        <a href="{{ url_for('accounts.notifications') }}">Открыть уведомления ({{ unread_notifications }} непрочитанных)</a>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Ваша учётная запись</h2>
+      <p><strong>{{ current_account.full_name or current_account.username }}</strong></p>
+      <p class="muted">Роль: {{ {'admin':'Администратор','manager':'Руководитель','employee':'Сотрудник'}.get(current_account.role,current_account.role) }}</p>
+      <a class="button secondary" href="{{ url_for('accounts.profile') }}">Настройки профиля</a>
+    </section>
+    <div class="help">Данные на главной странице загружаются из текущей базы данных. Изменения в расписании сразу отражаются в списке смен.</div>
+  </aside>
 </div>
-<section class="panel">
-  <h2>Ближайшие смены</h2>
-  <table><thead><tr><th>Дата и время</th><th>Должность</th><th>Сотрудник</th><th>Статус</th></tr></thead><tbody>
-  {% for shift in shifts[:8] %}<tr><td>{{ shift.start_at.strftime('%d.%m.%Y %H:%M') }} - {{ shift.end_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ shift.required_position.title }}</td><td>{{ shift.employee.full_name if shift.employee else 'Не назначен' }}</td><td>{{ 'Назначена' if shift.employee_id else 'Открыта' }}</td></tr>
-  {% else %}<tr><td colspan="4" class="muted">Смен пока нет. Создайте первую смену на странице «Рабочие смены».</td></tr>{% endfor %}
-  </tbody></table>
-</section>
 {% endblock %}
