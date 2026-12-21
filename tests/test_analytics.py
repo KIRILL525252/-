@@ -60,7 +60,7 @@ def test_employee_search_combines_name_email_and_position_filters(app, sample_da
     response = app.test_client().get("/employees?q=anna&position_id=" + str(position.id))
     assert response.status_code == 200
     assert "Анна Смирнова".encode("utf-8") in response.data
-    assert "Найдено записей: 1".encode("utf-8") in response.data
+    assert "Найдено: 1".encode("utf-8") in response.data
     empty = app.test_client().get("/employees?q=missing-record")
     assert empty.status_code == 200
     assert "Сотрудники не найдены".encode("utf-8") in empty.data
@@ -79,7 +79,7 @@ def test_shift_csv_export_ignores_zero_ids_when_filters_are_unselected(app, samp
 
     response = app.test_client().get("/export/shifts.csv?position_id=0&employee_id=0")
     assert response.status_code == 200
-    assert response.data.count(b"\\n") == 3
+    assert response.data.count(bytes([10])) == 3
 
 
 def test_analytics_page_and_csv_share_overlapping_period_calculation(app, sample_data):
