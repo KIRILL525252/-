@@ -91,8 +91,8 @@
   <a href="{{ url_for('main.index') }}">Главная</a>
   {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('main.employees') }}">Сотрудники</a>{% endif %}
   <a href="{{ url_for('main.shifts') }}">Рабочие смены</a>
-  {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('insights.analytics_page') }}">Аналитика</a><a href="{{ url_for('insights.activity_page') }}">Журнал действий</a>{% endif %}
-  {% if current_account.role == 'admin' %}<a href="{{ url_for('accounts.admin_users') }}">Администрирование</a>{% endif %}
+  {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('operations.employee_import') }}">Импорт</a><a href="{{ url_for('operations.bulk_operations') }}">Массовые операции</a><a href="{{ url_for('insights.analytics_page') }}">Аналитика</a><a href="{{ url_for('insights.activity_page') }}">Журнал действий</a>{% endif %}
+  {% if current_account.role == 'admin' %}<a href="{{ url_for('accounts.admin_users') }}">Администрирование</a><a href="{{ url_for('operations.backups') }}">Резервные копии</a>{% endif %}
   <a href="{{ url_for('accounts.notifications') }}">Уведомления · {{ unread_notifications }}</a>
   <a href="{{ url_for('accounts.profile') }}">Профиль · {{ current_account.username }}</a>
   <form method="post" action="{{ url_for('accounts.logout') }}" class="inline"><button class="secondary">Выйти</button></form>
