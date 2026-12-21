@@ -6,4 +6,3 @@ CREATE TABLE IF NOT EXISTS import_batches (
     imported_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     record_count INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS ix_import_batches_file_hash ON import_batches(file_hash);
