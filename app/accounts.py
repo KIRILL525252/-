@@ -233,10 +233,13 @@ def admin_change_role(user_id):
         db.session.add(AuditLog(action="update", object_type="User", object_id=target.id,
             actor=current_user().username, before_values='{"role": "%s"}' % old,
             after_values='{"role": "%s"}' % role))
-        db.session.commit()
         notify_users("role_changed", "Изменена роль учётной записи", f"Ваша роль изменена на {role}.", users=[target])
-        db.session.commit()
-        flash("Роль пользователя обновлена.", "success")
+        try:
+            db.session.commit()
+            flash("Роль пользователя обновлена.", "success")
+        except Exception:
+            db.session.rollback()
+            raise
     return redirect(url_for("accounts.admin_users"))
 
 
