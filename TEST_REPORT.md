@@ -81,4 +81,4 @@ CI: https://github.com/KIRILL525252/-/actions/runs/49834245282
 - разграничение полномочий для резервного копирования;
 - создание и восстановление SQLite-копии с проверкой целостности и предварительной копией.
 
-Новые тесты: `tests/test_importing.py` и `tests/test_operations.py`. Итоговое число успешных тестов и результат PostgreSQL CI будут добавлены после завершения GitHub Actions; до этого прохождение полного набора не подтверждено.
+Новые тесты: `tests/test_importing.py` и `tests/test_operations.py`. Полный набор на PostgreSQL 16: **82 passed in 16.66s** (3 предупреждения SQLAlchemy о legacy Query.get). CI: https://github.com/KIRILL525252/-/actions/runs/50844990935.
