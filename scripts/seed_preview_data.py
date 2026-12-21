@@ -53,11 +53,11 @@ def seed_preview_data():
             (3, "Оператор", 3, 6),
         ]
         for employee_index, position_title, day_offset, duration in shift_specs:
-            start_at = tomorrow + timedelta(days=day_offset)
+            start_at = tomorrow + timedelta(days=day_offset, hours=employee_index * 2)
             position_id = positions[position_title].id
             exists = Shift.query.filter_by(
                 start_at=start_at, required_position_id=position_id
-            ).filter_by(employee_id=employees[employee_index].id).first()
+            ).first()
             if exists is None:
                 shift = Shift(start_at, start_at + timedelta(hours=duration), position_id)
                 db.session.add(shift)
