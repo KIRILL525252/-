@@ -99,7 +99,7 @@ def test_analytics_page_and_csv_share_overlapping_period_calculation(app, sample
     report = client.get("/export/analytics.csv?date_from=2026-12-01&date_to=2026-12-01")
     assert page.status_code == 200
     assert report.status_code == 200
-    assert b"12.0" in page.data or b"12" in page.data
+    assert b"8.0" in page.data or b"8" in page.data
     rows = report.data.decode("utf-8-sig").strip().splitlines()
     assert len(rows) == 2
     assert rows[1].split(";")[1:3] == ["2", "8.0"]
