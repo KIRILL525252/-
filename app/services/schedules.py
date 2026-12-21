@@ -41,13 +41,16 @@ class ScheduleService:
                    .first())
         return float(default.max_hours) if default is not None else 40.0
 
-    def create_shift(self, start_at: datetime, end_at: datetime, required_position_id: int) -> Shift:
+    def create_shift(self, start_at: datetime, end_at: datetime, required_position_id: int,
+                     *, commit: bool = True) -> Shift:
         if self.session.get(Position, required_position_id) is None:
             raise LookupError("Требуемая должность не найдена.")
         shift = Shift(start_at, end_at, required_position_id)
         self.session.add(shift)
         try:
-            self.session.commit()
+            self.session.flush()
+            if commit:
+                self.session.commit()
         except Exception:
             self.session.rollback()
             raise
