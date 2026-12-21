@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block title %}Результат массовой операции{% endblock %}{% block content %}
+<h1>Результат массовой операции</h1><section class="panel"><p>Успешно: <strong>{{ success|length }}</strong></p><p>Отклонено: <strong>{{ failures|length }}</strong></p>{% for item in failures %}<p>Запись #{{ item.id }}: {{ item.reason }}</p>{% endfor %}<a class="button secondary" href="{{ url_for('operations.bulk_operations') }}">Вернуться к операциям</a></section>{% endblock %}
