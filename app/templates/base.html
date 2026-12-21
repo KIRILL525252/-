@@ -5,32 +5,78 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Планировщик рабочего графика{% endblock %}</title>
   <style>
-    :root{font-family:Arial,sans-serif;color:#222;background:#f7f7f7}
-    body{margin:0}header{background:#fff;border-bottom:1px solid #ddd}
-    .wrap{max-width:1120px;margin:0 auto;padding:18px 22px}
-    nav{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
-    a{color:#222}nav a{font-weight:600;text-decoration:none}
-    main{max-width:1120px;margin:24px auto;padding:0 22px}
-    .panel{background:#fff;border:1px solid #ddd;border-radius:8px;padding:18px;margin:16px 0}
-    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-    label{display:block;font-weight:600;margin:10px 0 5px}
-    input,select{box-sizing:border-box;width:100%;padding:9px;border:1px solid #bbb;border-radius:5px;background:white}
-    button,.button{display:inline-block;border:1px solid #333;border-radius:5px;background:#222;color:white;padding:9px 13px;text-decoration:none;cursor:pointer}
-    button.secondary,.button.secondary{background:#fff;color:#222}
-    button.danger{background:#fff;color:#9b1c1c;border-color:#9b1c1c}
-    table{width:100%;border-collapse:collapse;background:#fff}
-    th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}
-    th{background:#eee}.muted{color:#666}.actions{display:flex;gap:8px;flex-wrap:wrap}
-    .flash{padding:10px 13px;border:1px solid #bbb;border-radius:5px;background:#fff;margin:8px 0}
-    .flash.success{border-left:4px solid #27743b}.flash.error,.flash.warning{border-left:4px solid #9b1c1c}
-    .inline{display:inline}.toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
-    .toolbar>div{min-width:180px;flex:1}
-    @media(max-width:700px){table{font-size:13px}th,td{padding:7px}.wrap,main{padding-left:12px;padding-right:12px}}
+    :root {
+      color-scheme: light;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: #202938; background: #f3f5f8;
+      font-synthesis: none; text-rendering: optimizeLegibility;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    header { background: #fff; border-bottom: 1px solid #e3e8ef; }
+    .wrap { max-width: 1440px; margin: 0 auto; padding: 18px 34px; }
+    .brand { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .brand strong { font-size: 19px; letter-spacing: -.3px; }
+    nav { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+    nav a { color:#526071; font-size:14px; font-weight:600; text-decoration:none; padding:9px 12px; border-radius:8px; }
+    nav a:hover { color:#1e293b; background:#f0f3f7; }
+    a { color:#315d9b; }
+    main { max-width:1440px; margin:0 auto; padding:30px 34px 56px; }
+    h1 { margin:0 0 10px; font-size:30px; line-height:1.2; letter-spacing:-.7px; color:#172232; }
+    h2 { margin:0 0 16px; font-size:19px; line-height:1.35; color:#202d3d; }
+    h3 { margin:0 0 9px; font-size:15px; }
+    p { line-height:1.55; }
+    .page-intro { margin:0 0 24px; color:#687587; max-width:780px; line-height:1.6; }
+    .panel { min-width:0; background:#fff; border:1px solid #e1e7ee; border-radius:13px; padding:24px; margin:0 0 22px; box-shadow:0 2px 8px rgba(28,42,61,.035); }
+    .panel p:last-child { margin-bottom:0; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:20px; }
+    .content-layout { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:22px; align-items:start; }
+    .content-layout > * { min-width:0; }
+    .side-panel { position:sticky; top:20px; }
+    .stat { font-size:30px; font-weight:750; letter-spacing:-1px; margin:0 0 5px; color:#1b2a3d; }
+    .muted { color:#748094; }
+    label { display:block; font-size:13px; font-weight:650; color:#465366; margin:12px 0 7px; }
+    input,select,textarea { box-sizing:border-box; width:100%; min-height:42px; padding:10px 12px; border:1px solid #d5dce5; border-radius:8px; background:#fff; color:#202938; font:inherit; }
+    input:focus,select:focus,textarea:focus { outline:3px solid rgba(67,115,180,.14); border-color:#6f94c2; }
+    button,.button { display:inline-flex; align-items:center; justify-content:center; min-height:40px; border:1px solid #24364d; border-radius:8px; background:#24364d; color:#fff; padding:9px 15px; font:600 13px inherit; text-decoration:none; cursor:pointer; white-space:normal; }
+    button:hover,.button:hover { background:#344b68; color:#fff; }
+    button.secondary,.button.secondary { background:#fff; color:#34445a; border-color:#d3dbe5; }
+    button.danger { background:#fff; color:#a02e37; border-color:#e4c5c8; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .toolbar { display:flex; gap:14px; align-items:end; flex-wrap:wrap; }
+    .toolbar > div { min-width:150px; flex:1; }
+    .toolbar label { margin-top:0; }
+    .inline { display:inline; }
+    .flash { padding:13px 16px; border:1px solid #dce3eb; border-radius:9px; background:#fff; margin:0 0 14px; }
+    .flash.success { border-left:4px solid #37865a; }
+    .flash.error,.flash.warning { border-left:4px solid #b94a50; }
+    .table-wrap { width:100%; overflow-x:auto; border:1px solid #e5eaf0; border-radius:9px; }
+    table { width:100%; min-width:700px; border-collapse:collapse; background:#fff; }
+    th,td { padding:13px 14px; border-bottom:1px solid #edf0f4; text-align:left; vertical-align:middle; line-height:1.45; }
+    th { background:#f7f9fb; color:#536174; font-size:12px; font-weight:700; letter-spacing:.02em; }
+    td { font-size:13px; }
+    tr:last-child td { border-bottom:0; }
+    .badge { display:inline-block; padding:5px 9px; border-radius:20px; background:#edf2f7; color:#46576c; font-size:12px; font-weight:650; }
+    .section-head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+    .section-head h2 { margin:0; }
+    .help { padding:14px 16px; border-radius:9px; background:#f5f8fb; color:#5f6e81; font-size:13px; line-height:1.55; }
+    .side-links { display:grid; gap:9px; }
+    .side-links a { display:block; padding:11px 13px; border:1px solid #e3e8ef; border-radius:8px; text-decoration:none; font-weight:600; font-size:13px; }
+    .side-links a:hover { background:#f7f9fc; }
+    .empty { padding:25px; text-align:center; color:#778396; }
+    @media(max-width:900px) { .content-layout { grid-template-columns:1fr; } .side-panel { position:static; } }
+    @media(max-width:650px) {
+      .wrap { padding:15px 16px; } main { padding:22px 16px 40px; }
+      h1 { font-size:25px; } .panel { padding:18px; border-radius:11px; }
+      nav { gap:3px; } nav a { padding:8px 9px; font-size:13px; }
+      .brand { align-items:flex-start; flex-direction:column; gap:8px; }
+      .toolbar > div { min-width:100%; }
+    }
   </style>
 </head>
 <body>
 <header><div class="wrap">
-  <strong>Планировщик рабочего графика</strong>
+  <div class="brand"><strong>Планировщик рабочего графика</strong><span class="muted">Управление сменами и персоналом</span></div>
   <nav>
   {% if current_account %}
   <a href="{{ url_for('main.index') }}">Главная</a>
@@ -38,8 +84,8 @@
   <a href="{{ url_for('main.shifts') }}">Рабочие смены</a>
   {% if current_account.role in ['admin','manager'] %}<a href="{{ url_for('insights.analytics_page') }}">Аналитика</a><a href="{{ url_for('insights.activity_page') }}">Журнал действий</a>{% endif %}
   {% if current_account.role == 'admin' %}<a href="{{ url_for('accounts.admin_users') }}">Администрирование</a>{% endif %}
-  <a href="{{ url_for('accounts.notifications') }}">Уведомления ({{ unread_notifications }})</a>
-  <a href="{{ url_for('accounts.profile') }}">Профиль: {{ current_account.username }}</a>
+  <a href="{{ url_for('accounts.notifications') }}">Уведомления · {{ unread_notifications }}</a>
+  <a href="{{ url_for('accounts.profile') }}">Профиль · {{ current_account.username }}</a>
   <form method="post" action="{{ url_for('accounts.logout') }}" class="inline"><button class="secondary">Выйти</button></form>
   {% else %}<a href="{{ url_for('accounts.login') }}">Вход</a>{% endif %}
   </nav>
