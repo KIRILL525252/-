@@ -37,6 +37,9 @@ def employee_import():
             flash("Выберите файл для импорта.", "error")
             return redirect(url_for("operations.employee_import"))
         raw = uploaded.read()
+        if len(raw) > 10 * 1024 * 1024:
+            flash("Размер файла не должен превышать 10 МБ.", "error")
+            return redirect(url_for("operations.employee_import"))
         try:
             rows = read_import_file(uploaded.filename, raw)
             preview = preview_employees(rows)
@@ -144,6 +147,8 @@ def create_backup():
             if not os.path.isabs(source):
                 source = str(Path(current_app.root_path).parent / source)
             db.session.commit()
+            db.session.remove()
+            db.engine.dispose()
             shutil.copy2(source, target)
         elif url.startswith("postgresql"):
             env = os.environ.copy()
@@ -200,11 +205,13 @@ def restore_backup(name):
         if url.startswith("sqlite:///"):
             db.session.commit()
             db.session.remove()
+            db.engine.dispose()
             db_path = url.removeprefix("sqlite:///")
             if not os.path.isabs(db_path):
                 db_path = str(Path(current_app.root_path).parent / db_path)
             shutil.copy2(db_path, safety)
             shutil.copy2(source, db_path)
+            db.engine.dispose()
         elif url.startswith("postgresql"):
             env = os.environ.copy()
             from sqlalchemy.engine import make_url
