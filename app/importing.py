@@ -87,7 +87,18 @@ def import_employees(rows, file_hash, actor, filename="employee-import"):
     preview = preview_employees(rows)
     rejected = [item for item in preview if item["errors"]]
     if rejected:
-        return {"created": 0, "rejected": len(rejected), "errors": rejected, "duplicate_file": False}
+        # Atomic import: no row is inserted if any row is invalid.
+        # Count valid rows too, because they are also not imported.
+        valid_not_imported = len(preview) - len(rejected)
+        return {
+            "created": 0,
+            "rejected": len(rejected),
+            "not_imported": len(preview),
+            "valid_not_imported": valid_not_imported,
+            "errors": rejected,
+            "duplicate_file": False,
+            "atomic_cancelled": True,
+        }
     created = []
     try:
         for item in preview:
@@ -104,7 +115,9 @@ def import_employees(rows, file_hash, actor, filename="employee-import"):
     except Exception:
         db.session.rollback()
         raise
-    return {"created": len(created), "rejected": 0, "errors": [], "duplicate_file": False}
+    return {"created": len(created), "rejected": 0, "not_imported": 0,
+            "valid_not_imported": 0, "errors": [], "duplicate_file": False,
+            "atomic_cancelled": False}
 
 
 def hash_file(raw):
