@@ -124,14 +124,14 @@ def bulk_operations():
             object_type = "Employee" if kind == "archive_employees" else "Shift"
             try:
                 if kind == "archive_employees":
-                    EmployeeService(db.session).deactivate_employee(object_id)
+                    EmployeeService(db.session).deactivate_employee(object_id, commit=False)
                 elif kind == "unassign_shifts":
                     shift = db.session.get(Shift, object_id)
                     if shift is None:
                         raise LookupError("Смена не найдена.")
                     if shift.employee_id is None:
                         raise ValueError("Смена уже не назначена.")
-                    service.unassign_employee(object_id)
+                    service.unassign_employee(object_id, commit=False)
                 else:
                     raise ValueError("Неизвестная массовая операция.")
                 # Domain change and success audit entry commit together.
