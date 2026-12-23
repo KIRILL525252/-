@@ -1,3 +1,4 @@
+from datetime import datetime
 from sqlalchemy.exc import IntegrityError
 from app.models import Employee, Position, Shift
 
@@ -100,6 +101,28 @@ class EmployeeService:
             statement = statement.filter(Employee.full_name.ilike(f"%{query.strip()}%"))
         return statement.order_by(Employee.full_name).all()
 
+    def restore_employee(self, employee_id: int, *, commit: bool = True) -> Employee:
+        try:
+            employee = (self.session.query(Employee).filter_by(id=employee_id)
+                        .with_for_update().populate_existing().one_or_none())
+            if employee is None:
+                raise LookupError(f"Сотрудник с ID {employee_id} не найден.")
+            if employee.is_active:
+                raise ValueError("Сотрудник уже активен и не находится в архиве.")
+            if self.session.get(Position, employee.position_id) is None:
+                raise ValueError("Нельзя восстановить сотрудника: его должность недоступна.")
+            assigned = self.session.query(Shift.id).filter(Shift.employee_id == employee.id).all()
+            if assigned:
+                raise ValueError("Нельзя восстановить сотрудника с существующими назначенными сменами.")
+            employee.is_active = True
+            employee.archived_at = None
+            if commit:
+                self._commit("Не удалось восстановить сотрудника: проверьте уникальность email.")
+            return employee
+        except Exception:
+            self.session.rollback()
+            raise
+
     def update_employee(self, employee_id: int, *, full_name: str | None = None,
                         position_id: int | None = None, email=_UNSET) -> Employee:
         try:
@@ -152,7 +175,10 @@ class EmployeeService:
                     "Нельзя деактивировать сотрудника с назначенными сменами. "
                     f"Сначала снимите или переназначьте смены (ID: {assigned_ids})."
                 )
+            if not employee.is_active:
+                raise ValueError("Сотрудник уже находится в архиве.")
             employee.is_active = False
+            employee.archived_at = datetime.utcnow()
             if commit:
                 self._commit()
             return employee
