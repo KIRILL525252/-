@@ -37,6 +37,7 @@ class Employee(db.Model):
     email = db.Column(db.String(254), nullable=True, unique=True)
     position_id = db.Column(db.Integer, db.ForeignKey("positions.id", ondelete="RESTRICT"), nullable=False, index=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    archived_at = db.Column(db.DateTime, nullable=True, index=True)
     position = db.relationship("Position", back_populates="employees")
     shifts = db.relationship("Shift", back_populates="employee")
 
