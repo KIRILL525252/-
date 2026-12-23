@@ -139,7 +139,7 @@ class EmployeeService:
             self.session.rollback()
             raise
 
-    def deactivate_employee(self, employee_id: int) -> Employee:
+    def deactivate_employee(self, employee_id: int, *, commit: bool = True) -> Employee:
         try:
             employee = (self.session.query(Employee).filter_by(id=employee_id)
                         .with_for_update().populate_existing().one_or_none())
@@ -153,7 +153,8 @@ class EmployeeService:
                     f"Сначала снимите или переназначьте смены (ID: {assigned_ids})."
                 )
             employee.is_active = False
-            self._commit()
+            if commit:
+                self._commit()
             return employee
         except Exception:
             self.session.rollback()
