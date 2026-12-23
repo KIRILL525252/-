@@ -193,6 +193,7 @@ class ScheduleService:
                 raise ValueError(reason)
             shift.employee_id, shift.status = employee_id, "assigned"
             if commit:
+                if commit:
                 self.session.commit()
             return shift
         except Exception:
@@ -201,7 +202,7 @@ class ScheduleService:
 
     def update_shift(self, shift_id: int, *, start_at=_UNSET, end_at=_UNSET,
                      required_position_id=_UNSET, employee_id=_UNSET,
-                     weekly_limit: float | None = None) -> Shift:
+                     weekly_limit: float | None = None, commit: bool = True) -> Shift:
         try:
             initial = self.get_shift(shift_id)
             initial_employee_id = initial.employee_id
