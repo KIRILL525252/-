@@ -74,7 +74,7 @@ def confirm_employee_import():
     try:
         result = import_employees(payload["rows"], payload["hash"], current_user().username, payload["filename"])
         if result["rejected"]:
-            flash(f"Импорт отменён: отклонено строк {result['rejected']}. Исправьте ошибки в файле.", "error")
+            flash(f"Импорт отменён целиком: {result['rejected']} строк с ошибками; {result['valid_not_imported']} корректных строк также не загружены.", "error")
             return render_template("import_result.html", result=result)
         flash(f"Импорт завершён. Добавлено сотрудников: {result['created']}.", "success")
         return render_template("import_result.html", result=result)
