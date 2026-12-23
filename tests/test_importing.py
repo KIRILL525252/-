@@ -56,7 +56,9 @@ def test_import_detects_duplicate_email_inside_file(session):
         {"full_name": "Second Person", "position": "Кассир", "email": "same@example.test"},
     ]
     result = import_employees(rows, hash_file(b"duplicate-row"), "tester")
-    assert result["rejected"] == 1 and Employee.query.count() == 0
+    assert result["rejected"] == 1 and result["not_imported"] == 2
+    assert result["valid_not_imported"] == 1 and result["atomic_cancelled"] is True
+    assert Employee.query.count() == 0
 
 
 def test_repeated_import_of_same_file_is_rejected(session):
