@@ -173,3 +173,34 @@ def test_postgresql_backup_restore_uses_real_pg_dump_and_pg_restore(app):
         db.session.remove()
         assert db.session.get(Position, before_id) is not None
         assert Position.query.filter_by(title="PG backup after snapshot").count() == 0
+
+def test_bulk_unassign_commits_shift_and_audit_together(app):
+    from datetime import datetime, timedelta
+    from app.models import Shift
+    from app.audit import AuditLog
+    with app.app_context():
+        position = Position("Оператор")
+        db.session.add(position)
+        db.session.flush()
+        employee = Employee("Bulk Shift Worker", position.id, "bulk.shift@example.test")
+        db.session.add(employee)
+        db.session.flush()
+        start = datetime(2026, 12, 24, 9)
+        shift = Shift(start, start + timedelta(hours=4), position.id)
+        shift.employee_id = employee.id
+        shift.status = "assigned"
+        db.session.add(shift)
+        db.session.commit()
+        shift_id = shift.id
+    client = _logged_client(app)
+    response = client.post("/bulk", data={
+        "kind": "unassign_shifts", "ids": [str(shift_id)]
+    })
+    assert response.status_code == 200
+    with app.app_context():
+        shift = db.session.get(Shift, shift_id)
+        assert shift.status == "open" and shift.employee_id is None
+        audit = AuditLog.query.filter_by(
+            action="bulk_unassign_shifts", object_id=shift_id, result="success"
+        ).one()
+        assert audit.object_type == "Shift"
