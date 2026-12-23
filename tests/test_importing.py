@@ -46,6 +46,9 @@ def test_import_rejects_unknown_position_without_partial_write(session):
     ]
     result = import_employees(rows, hash_file(b"wrong-position"), "tester")
     assert result["rejected"] == 1
+    assert result["not_imported"] == 2
+    assert result["valid_not_imported"] == 1
+    assert result["atomic_cancelled"] is True
     assert Employee.query.count() == 0
 
 
