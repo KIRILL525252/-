@@ -192,9 +192,7 @@ class ScheduleService:
             if not allowed:
                 raise ValueError(reason)
             shift.employee_id, shift.status = employee_id, "assigned"
-            if commit:
-                if commit:
-                self.session.commit()
+            self.session.commit()
             return shift
         except Exception:
             self.session.rollback()
@@ -236,7 +234,8 @@ class ScheduleService:
                 if not allowed:
                     raise ValueError(reason)
                 shift.employee_id, shift.status = target_employee_id, "assigned"
-            self.session.commit()
+            if commit:
+                self.session.commit()
             return shift
         except Exception:
             self.session.rollback()
