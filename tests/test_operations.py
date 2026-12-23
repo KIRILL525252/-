@@ -204,3 +204,88 @@ def test_bulk_unassign_commits_shift_and_audit_together(app):
             action="bulk_unassign_shifts", object_id=shift_id, result="success"
         ).one()
         assert audit.object_type == "Shift"
+
+def _employee_for_archive():
+    position = Position("Архивная должность")
+    db.session.add(position)
+    db.session.flush()
+    employee = Employee("Archive Test Worker", position.id, "archive.worker@example.test")
+    db.session.add(employee)
+    db.session.commit()
+    return employee.id
+
+
+def test_employee_archive_sets_timestamp_and_audits(app):
+    from app.audit import AuditLog
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app)
+    response = client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    assert response.status_code == 302
+    with app.app_context():
+        employee = db.session.get(Employee, employee_id)
+        assert employee.is_active is False and employee.archived_at is not None
+        assert AuditLog.query.filter_by(action="update", object_type="Employee", object_id=employee_id).count() >= 1
+
+
+def test_employee_archive_restore_success(app):
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app)
+    client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    response = client.post(f"/employees/{employee_id}/restore", data={"confirm": "yes"})
+    assert response.status_code == 302
+    with app.app_context():
+        employee = db.session.get(Employee, employee_id)
+        assert employee.is_active is True and employee.archived_at is None
+
+
+def test_employee_cannot_be_archived_with_assigned_shift(app):
+    from datetime import datetime, timedelta
+    from app.models import Shift
+    with app.app_context():
+        employee_id = _employee_for_archive()
+        employee = db.session.get(Employee, employee_id)
+        start = datetime(2026, 12, 24, 9)
+        shift = Shift(start, start + timedelta(hours=4), employee.position_id)
+        shift.employee_id = employee_id
+        shift.status = "assigned"
+        db.session.add(shift)
+        db.session.commit()
+    client = _logged_client(app)
+    client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    with app.app_context():
+        employee = db.session.get(Employee, employee_id)
+        assert employee.is_active is True and employee.archived_at is None
+
+
+def test_repeated_employee_archive_is_rejected(app):
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app)
+    client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    response = client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    assert response.status_code == 302
+    with app.app_context():
+        assert db.session.get(Employee, employee_id).is_active is False
+
+
+def test_employee_role_cannot_archive_or_restore(app):
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app, "worker_archive", "employee")
+    assert client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"}).status_code == 403
+    assert client.post(f"/employees/{employee_id}/restore", data={"confirm": "yes"}).status_code == 403
+
+
+def test_archived_employee_is_hidden_from_default_list_and_persists(app):
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app)
+    client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    assert b"Archive Test Worker" not in client.get("/employees").data
+    assert b"Archive Test Worker" in client.get("/employees?show_archived=1").data
+    with app.app_context():
+        db.session.remove()
+        employee = db.session.get(Employee, employee_id)
+        assert employee.is_active is False and employee.archived_at is not None
