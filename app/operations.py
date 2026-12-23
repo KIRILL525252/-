@@ -257,11 +257,15 @@ def restore_backup(name):
                             "-p", str(parsed.port or 5432), "-U", parsed.username or "",
                             "-d", parsed.database or "", "-f", str(safety)],
                            check=True, capture_output=True, text=True, env=env)
+            # Release pooled SQLAlchemy connections before pg_restore touches objects.
+            db.session.remove()
+            db.engine.dispose()
             subprocess.run(["pg_restore", "--single-transaction", "--exit-on-error",
                             "--clean", "--if-exists", "--no-owner", "--no-acl",
                             "-h", parsed.host or "localhost", "-p", str(parsed.port or 5432),
                             "-U", parsed.username or "", "-d", parsed.database or "", str(source)],
                            check=True, capture_output=True, text=True, env=env)
+            db.engine.dispose()
         else:
             raise ValueError("Восстановление поддерживает PostgreSQL и SQLite.")
         flash(f"Данные восстановлены из {name}. Предварительная копия: {safety.name}", "success")
