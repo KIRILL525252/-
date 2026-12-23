@@ -289,3 +289,33 @@ def test_archived_employee_is_hidden_from_default_list_and_persists(app):
         db.session.remove()
         employee = db.session.get(Employee, employee_id)
         assert employee.is_active is False and employee.archived_at is not None
+
+def test_employee_restore_rejects_new_assignment_conflict(app):
+    from datetime import datetime, timedelta
+    from app.models import Shift
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app)
+    client.post(f"/employees/{employee_id}/archive", data={"confirm": "yes"})
+    with app.app_context():
+        employee = db.session.get(Employee, employee_id)
+        start = datetime(2026, 12, 26, 9)
+        shift = Shift(start, start + timedelta(hours=4), employee.position_id)
+        shift.employee_id = employee_id
+        shift.status = "assigned"
+        db.session.add(shift)
+        db.session.commit()
+    response = client.post(f"/employees/{employee_id}/restore", data={"confirm": "yes"})
+    assert response.status_code == 302
+    with app.app_context():
+        assert db.session.get(Employee, employee_id).is_active is False
+
+
+def test_employee_archive_requires_confirmation(app):
+    with app.app_context():
+        employee_id = _employee_for_archive()
+    client = _logged_client(app)
+    response = client.post(f"/employees/{employee_id}/archive", data={})
+    assert response.status_code == 302
+    with app.app_context():
+        assert db.session.get(Employee, employee_id).is_active is True
