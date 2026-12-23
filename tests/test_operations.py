@@ -120,3 +120,53 @@ def test_import_preview_exposes_downloadable_error_report(app):
     report = client.get("/import/employees/errors.csv")
     assert report.status_code == 200
     assert "Строка".encode("utf-8") in report.data and b"2" in report.data
+
+def test_bulk_rejected_item_is_written_to_audit_log(app):
+    from app.audit import AuditLog
+    client = _logged_client(app)
+    response = client.post("/bulk", data={
+        "kind": "archive_employees", "ids": ["987654321"]
+    })
+    assert response.status_code == 200
+    with app.app_context():
+        entry = AuditLog.query.filter_by(
+            action="bulk_archive_employees", object_id=987654321, result="failure"
+        ).one()
+        assert "не найден" in (entry.after_values or "").lower()
+
+
+def test_postgresql_backup_restore_uses_real_pg_dump_and_pg_restore(app):
+    import os
+    import shutil
+    import pytest
+    from pathlib import Path
+    from app.audit import AuditLog
+
+    database_url = app.config["SQLALCHEMY_DATABASE_URI"]
+    if not database_url.startswith("postgresql"):
+        pytest.skip("Реальное восстановление PostgreSQL проверяется в CI на PostgreSQL 16.")
+    if not shutil.which("pg_dump") or not shutil.which("pg_restore"):
+        pytest.skip("Утилиты PostgreSQL client не установлены.")
+
+    with app.app_context():
+        before = Position("PG backup before restore")
+        db.session.add(before)
+        db.session.commit()
+        before_id = before.id
+
+    client = _logged_client(app, "pgbackupadmin")
+    assert client.post("/admin/backups/create").status_code == 302
+    with app.app_context():
+        backup_dir = Path(app.instance_path) / "backups"
+        selected = max(backup_dir.glob("backup_*.dump"), key=lambda item: item.stat().st_mtime)
+        db.session.add(Position("PG backup after snapshot"))
+        db.session.commit()
+
+    response = client.post(
+        f"/admin/backups/{selected.name}/restore", data={"confirm": "RESTORE"}
+    )
+    assert response.status_code == 302
+    with app.app_context():
+        db.session.remove()
+        assert db.session.get(Position, before_id) is not None
+        assert Position.query.filter_by(title="PG backup after snapshot").count() == 0
