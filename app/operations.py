@@ -119,11 +119,12 @@ def bulk_operations():
             return redirect(url_for("operations.bulk_operations"))
         success, failures = [], []
         service = ScheduleService(db.session)
+        actor = current_user().username
         for object_id in ids:
+            object_type = "Employee" if kind == "archive_employees" else "Shift"
             try:
                 if kind == "archive_employees":
                     EmployeeService(db.session).deactivate_employee(object_id)
-                    object_type = "Employee"
                 elif kind == "unassign_shifts":
                     shift = db.session.get(Shift, object_id)
                     if shift is None:
@@ -131,17 +132,27 @@ def bulk_operations():
                     if shift.employee_id is None:
                         raise ValueError("Смена уже не назначена.")
                     service.unassign_employee(object_id)
-                    object_type = "Shift"
                 else:
                     raise ValueError("Неизвестная массовая операция.")
+                # Domain change and success audit entry commit together.
                 db.session.add(AuditLog(action="bulk_" + kind, object_type=object_type,
-                                        object_id=object_id, actor=current_user().username))
+                                        object_id=object_id, actor=actor, result="success"))
                 db.session.commit()
                 success.append(object_id)
-            except (ValueError, LookupError, RuntimeError) as exc:
+            except Exception as exc:
                 db.session.rollback()
-                failures.append({"id": object_id, "reason": str(exc)})
-        return render_template("bulk_result.html", success=success, failures=failures)
+                reason = str(exc) or exc.__class__.__name__
+                failures.append({"id": object_id, "reason": reason})
+                # Rejected items are also written to the audit trail.
+                try:
+                    db.session.add(AuditLog(action="bulk_" + str(kind or "unknown"),
+                                            object_type=object_type, object_id=object_id,
+                                            actor=actor, result="failure",
+                                            after_values=json.dumps({"reason": reason}, ensure_ascii=False)))
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                return render_template("bulk_result.html", success=success, failures=failures)
     employees = Employee.query.filter_by(is_active=True).order_by(Employee.full_name).all()
     shifts = Shift.query.filter_by(status="assigned").order_by(Shift.start_at).all()
     return render_template("bulk_operations.html", employees=employees, shifts=shifts)
@@ -246,7 +257,8 @@ def restore_backup(name):
                             "-p", str(parsed.port or 5432), "-U", parsed.username or "",
                             "-d", parsed.database or "", "-f", str(safety)],
                            check=True, capture_output=True, text=True, env=env)
-            subprocess.run(["pg_restore", "--clean", "--if-exists", "--no-owner",
+            subprocess.run(["pg_restore", "--single-transaction", "--exit-on-error",
+                            "--clean", "--if-exists", "--no-owner", "--no-acl",
                             "-h", parsed.host or "localhost", "-p", str(parsed.port or 5432),
                             "-U", parsed.username or "", "-d", parsed.database or "", str(source)],
                            check=True, capture_output=True, text=True, env=env)
