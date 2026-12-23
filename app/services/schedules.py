@@ -175,7 +175,7 @@ class ScheduleService:
         return self._check_assignment_for_shift(employee, shift, weekly_limit)
 
     def assign_employee(self, employee_id: int, shift_id: int,
-                        weekly_limit: float | None = None) -> Shift:
+                        weekly_limit: float | None = None, commit: bool = True) -> Shift:
         try:
             locked = self._lock_employees([employee_id])
             employee = locked.get(employee_id)
@@ -192,7 +192,8 @@ class ScheduleService:
             if not allowed:
                 raise ValueError(reason)
             shift.employee_id, shift.status = employee_id, "assigned"
-            self.session.commit()
+            if commit:
+                self.session.commit()
             return shift
         except Exception:
             self.session.rollback()
@@ -240,5 +241,5 @@ class ScheduleService:
             self.session.rollback()
             raise
 
-    def unassign_employee(self, shift_id: int) -> Shift:
-        return self.update_shift(shift_id, employee_id=None)
+    def unassign_employee(self, shift_id: int, *, commit: bool = True) -> Shift:
+        return self.update_shift(shift_id, employee_id=None, commit=commit)
