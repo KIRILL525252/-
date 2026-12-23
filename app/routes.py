@@ -65,8 +65,7 @@ def employees():
             employee_query = employee_query.filter(or_(Employee.full_name.ilike(pattern), Employee.email.ilike(pattern), Position.title.ilike(pattern)))
         if position_filter:
             employee_query = employee_query.filter(Employee.position_id == position_filter)
-        if active_only:
-            employee_query = employee_query.filter(Employee.is_active.is_(True))
+        employee_query = employee_query.filter(Employee.is_active.is_(request.args.get("show_archived") != "1"))
         sort_column = {"name": Employee.full_name, "position": Position.title, "email": Employee.email}.get(request.args.get("sort"), Employee.full_name)
         employee_list = employee_query.order_by(sort_column.desc() if request.args.get("direction") == "desc" else sort_column.asc()).all()
     except ValueError as exc:
@@ -106,12 +105,34 @@ def edit_employee(employee_id):
 
 @main.post("/employees/<int:employee_id>/archive")
 def archive_employee(employee_id):
+    user = current_user()
+    if not user or user.role not in {"admin", "manager"}:
+        return "Недостаточно прав.", 403
+    if request.form.get("confirm") != "yes":
+        flash("Подтвердите архивирование сотрудника.", "warning")
+        return redirect(url_for("main.employees"))
     try:
         EmployeeService(db.session).deactivate_employee(employee_id)
         flash("Сотрудник перемещен в архив.", "success")
     except (ValueError, LookupError) as exc:
         flash(str(exc), "error")
     return redirect(url_for("main.employees", show_archived=1))
+
+
+@main.post("/employees/<int:employee_id>/restore")
+def restore_employee(employee_id):
+    user = current_user()
+    if not user or user.role not in {"admin", "manager"}:
+        return "Недостаточно прав.", 403
+    if request.form.get("confirm") != "yes":
+        flash("Подтвердите восстановление сотрудника.", "warning")
+        return redirect(url_for("main.employees", show_archived=1))
+    try:
+        EmployeeService(db.session).restore_employee(employee_id)
+        flash("Сотрудник восстановлен из архива.", "success")
+    except (ValueError, LookupError) as exc:
+        flash(str(exc), "error")
+    return redirect(url_for("main.employees"))
 
 
 @main.post("/positions")
