@@ -30,6 +30,9 @@ def test_bulk_archive_employees_success(app):
     assert response.status_code == 200
     with app.app_context():
         assert Employee.query.filter(Employee.id.in_(ids), Employee.is_active.is_(False)).count() == 2
+        from app.audit import AuditLog
+        entries = AuditLog.query.filter_by(action="bulk_archive_employees", result="success").all()
+        assert {entry.object_id for entry in entries} >= set(ids)
 
 
 def test_bulk_operation_rejects_missing_ids(app):
