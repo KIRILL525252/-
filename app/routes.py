@@ -1,5 +1,5 @@
 from datetime import datetime
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from sqlalchemy import or_
 
 from app.extensions import db
@@ -106,7 +106,9 @@ def edit_employee(employee_id):
 @main.post("/employees/<int:employee_id>/archive")
 def archive_employee(employee_id):
     user = current_user()
-    if not user or user.role not in {"admin", "manager"}:
+    if (user and user.role not in {"admin", "manager"}) or (
+        user is None and current_app.config.get("AUTH_REQUIRED", True)
+    ):
         return "Недостаточно прав.", 403
     if request.form.get("confirm") != "yes":
         flash("Подтвердите архивирование сотрудника.", "warning")
@@ -122,7 +124,9 @@ def archive_employee(employee_id):
 @main.post("/employees/<int:employee_id>/restore")
 def restore_employee(employee_id):
     user = current_user()
-    if not user or user.role not in {"admin", "manager"}:
+    if (user and user.role not in {"admin", "manager"}) or (
+        user is None and current_app.config.get("AUTH_REQUIRED", True)
+    ):
         return "Недостаточно прав.", 403
     if request.form.get("confirm") != "yes":
         flash("Подтвердите восстановление сотрудника.", "warning")
