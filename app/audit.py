@@ -24,7 +24,7 @@ _TRACKED = {"Employee", "Shift", "Position"}
 
 def _snapshot(obj):
     names = {
-        "Employee": ("full_name", "email", "position_id", "is_active"),
+        "Employee": ("full_name", "email", "position_id", "is_active", "archived_at"),
         "Shift": ("start_at", "end_at", "required_position_id", "employee_id", "status"),
         "Position": ("title", "description"),
     }.get(type(obj).__name__, ())
