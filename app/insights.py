@@ -119,6 +119,38 @@ def activity_page():
     if object_type in {"Employee", "Shift", "Position"}:
         query = query.filter(AuditLog.object_type == object_type)
     entries = query.order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()).limit(500).all()
+    field_names = {
+        "full_name": "ФИО", "email": "Электронная почта", "position_id": "Должность (ID)",
+        "is_active": "Активен", "archived_at": "Дата архивирования",
+        "start_at": "Начало смены", "end_at": "Окончание смены",
+        "required_position_id": "Требуемая должность (ID)", "employee_id": "Сотрудник (ID)",
+        "status": "Статус", "title": "Название", "description": "Описание",
+        "reason": "Причина отказа"
+    }
+    action_names = {
+        "create": "Создание", "update": "Изменение данных", "delete": "Удаление",
+        "archive": "Архивирование", "restore": "Восстановление",
+        "bulk_archive_employees": "Массовое архивирование сотрудников",
+        "bulk_unassign_shifts": "Массовое снятие назначений",
+    }
+    result_names = {"success": "Успешно", "failure": "Отклонено", "error": "Ошибка"}
+    for item in entries:
+        item.action_label = action_names.get(item.action, item.action)
+        item.result_label = result_names.get(item.result, item.result)
+        item.details = []
+        for heading, raw in (("До изменения", item.before_values), ("После изменения", item.after_values)):
+            if not raw:
+                continue
+            try:
+                values = json.loads(raw)
+                if isinstance(values, dict):
+                    rendered = [f"{field_names.get(key, key)}: {value if value is not None else '—'}"
+                                for key, value in values.items()]
+                    item.details.append((heading, rendered))
+                else:
+                    item.details.append((heading, [str(values)]))
+            except (TypeError, ValueError):
+                item.details.append((heading, [raw]))
     return render_template("activity.html", entries=entries, action=action, object_type=object_type)
 
 
