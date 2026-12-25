@@ -166,9 +166,12 @@ def test_postgresql_backup_restore_uses_real_pg_dump_and_pg_restore(app):
         db.session.commit()
 
     response = client.post(
-        f"/admin/backups/{selected.name}/restore", data={"confirm": "RESTORE"}
+        f"/admin/backups/{selected.name}/restore",
+        data={"confirm": "RESTORE"},
+        follow_redirects=True,
     )
-    assert response.status_code == 302
+    assert response.status_code == 200
+    assert "Данные восстановлены из".encode("utf-8") in response.data
     with app.app_context():
         db.session.remove()
         assert db.session.get(Position, before_id) is not None
