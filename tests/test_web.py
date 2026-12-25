@@ -66,7 +66,11 @@ def test_web_employee_edit_and_archive_use_service_and_database(app, sample_data
         assert db_employee.full_name == "Анна Обновленная"
         assert db_employee.email is None
 
-    response = client.post(f"/employees/{employee.id}/archive", follow_redirects=True)
+    response = client.post(
+        f"/employees/{employee.id}/archive",
+        data={"confirm": "yes"},
+        follow_redirects=True,
+    )
     assert response.status_code == 200
     assert "В архиве".encode("utf-8") in response.data
     with app.app_context():
