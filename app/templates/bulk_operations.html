@@ -1,5 +1,63 @@
-{% extends "base.html" %}{% block title %}Массовые операции{% endblock %}{% block content %}
-<h1>Массовые операции</h1><p class="page-intro">Выберите объекты и подтвердите операцию. Для каждой записи отдельно проверяются состояние и допустимость изменения.</p>
-<section class="panel"><h2>Массовое архивирование сотрудников</h2><form method="post" id="archive-form"><input type="hidden" name="kind" value="archive_employees"><p class="muted">Выбрано: <strong id="employee-count">0</strong></p><div class="table-wrap"><table><thead><tr><th>Выбор</th><th>ФИО</th><th>Должность</th></tr></thead><tbody>{% for e in employees %}<tr><td><input style="width:auto;min-height:auto" type="checkbox" name="ids" value="{{ e.id }}" data-count="employee-count"></td><td>{{ e.full_name }}</td><td>{{ e.position.title }}</td></tr>{% else %}<tr><td colspan="3">Нет активных сотрудников.</td></tr>{% endfor %}</tbody></table></div><button type="submit" onclick="return confirm('Архивировать выбранных сотрудников?')">Архивировать выбранных</button></form></section>
-<section class="panel"><h2>Массовое снятие назначений со смен</h2><form method="post"><input type="hidden" name="kind" value="unassign_shifts"><p class="muted">Выбрано: <strong id="shift-count">0</strong></p><div class="table-wrap"><table><thead><tr><th>Выбор</th><th>Начало</th><th>Сотрудник</th><th>Должность</th></tr></thead><tbody>{% for s in shifts %}<tr><td><input style="width:auto;min-height:auto" type="checkbox" name="ids" value="{{ s.id }}" data-count="shift-count"></td><td>{{ s.start_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ s.employee.full_name if s.employee else '—' }}</td><td>{{ s.required_position.title }}</td></tr>{% else %}<tr><td colspan="4">Нет назначенных смен.</td></tr>{% endfor %}</tbody></table></div><button type="submit" onclick="return confirm('Снять назначения с выбранных смен?')">Снять выбранные назначения</button></form></section>
-<script>document.querySelectorAll('input[data-count]').forEach(x=>x.addEventListener('change',()=>{const el=document.getElementById(x.dataset.count);el.textContent=document.querySelectorAll('input[data-count="'+x.dataset.count+'"]:checked').length;}));</script>{% endblock %}
+{% extends "base.html" %}
+{% block title %}Массовые операции{% endblock %}
+{% block content %}
+<h1>Массовые операции</h1>
+<p class="page-intro">Выберите сотрудников или смены. Количество выбранных записей обновляется автоматически.</p>
+
+<section class="panel">
+  <h2>Массовое архивирование сотрудников</h2>
+  <form method="post" id="archive-form">
+    <input type="hidden" name="kind" value="archive_employees">
+    <div class="bulk-toolbar">
+      <p class="muted bulk-count">Выбрано сотрудников: <strong id="employee-count">0</strong></p>
+      <button type="submit" id="archive-selected" disabled>Архивировать выбранных</button>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Выбор</th><th>ФИО</th><th>Должность</th></tr></thead><tbody>
+    {% for e in employees %}<tr><td><input class="row-select" type="checkbox" name="ids" value="{{ e.id }}" data-count="employee-count"></td><td>{{ e.full_name }}</td><td>{{ e.position.title }}</td></tr>
+    {% else %}<tr><td colspan="3" class="empty">Нет активных сотрудников.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Массовое снятие назначений со смен</h2>
+  <form method="post" id="unassign-form">
+    <input type="hidden" name="kind" value="unassign_shifts">
+    <div class="bulk-toolbar">
+      <p class="muted bulk-count">Выбрано смен: <strong id="shift-count">0</strong></p>
+      <button type="submit" id="unassign-selected" disabled>Снять выбранные назначения</button>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Выбор</th><th>Начало</th><th>Сотрудник</th><th>Должность</th></tr></thead><tbody>
+    {% for s in shifts %}<tr><td><input class="row-select" type="checkbox" name="ids" value="{{ s.id }}" data-count="shift-count"></td><td>{{ s.start_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ s.employee.full_name if s.employee else '—' }}</td><td>{{ s.required_position.title }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">Нет назначенных смен.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </form>
+</section>
+<style>
+.bulk-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;width:100%;margin:0 0 15px}
+.bulk-count{margin:0;font-size:14px}
+.bulk-count strong{font-size:16px;color:#202938;margin-left:5px}
+.row-select{width:18px;height:18px;min-height:0;padding:0;accent-color:#24364d;cursor:pointer}
+.bulk-toolbar button:disabled{background:#e5e9ef;color:#929cab;border-color:#e0e5eb;cursor:not-allowed;opacity:1}
+.bulk-toolbar button:not(:disabled){background:#24364d;color:white}
+</style>
+<script>
+document.querySelectorAll('form[id="archive-form"],form[id="unassign-form"]').forEach(form=>{
+  const counter=form.querySelector('.bulk-count strong');
+  const button=form.querySelector('button[type="submit"]');
+  const boxes=[...form.querySelectorAll('.row-select')];
+  const update=()=>{
+    const count=boxes.filter(box=>box.checked).length;
+    counter.textContent=count;
+    button.disabled=count===0;
+  };
+  boxes.forEach(box=>box.addEventListener('change',update));
+  update();
+  form.addEventListener('submit',event=>{
+    if(!boxes.some(box=>box.checked)){event.preventDefault();return;}
+    const action=form.id==='archive-form'?'Архивировать выбранных сотрудников?':'Снять назначения с выбранных смен?';
+    if(!confirm(action)) event.preventDefault();
+  });
+});
+</script>
+{% endblock %}
